@@ -346,8 +346,9 @@ const completo = m => !!(m && m.equipo_id && (
   || (m.tipo_mov==='salida'   && String(m.destino_nombre||'').trim())
   || (m.tipo_mov==='traspaso' && m.patio_destino_id && String(m.patio_destino_id)!==String(m.patio_id))));
 /* Dónde está el equipo: patio físico si lo hay; si no, su ubicación de inventario mientras no esté fuera */
-const FUERA = ['ENTREGADO','RESIDUAL_PAGADO','EN_TRANSITO','SUBASTA_RB'];
-const ubic = e => !e ? null : (e.patio_fisico_id || (FUERA.includes(e.estatus) ? null : e.patio_id) || null);
+const FUERA = ['ENTREGADO','RESIDUAL_PAGADO','EN_TRANSITO','SUBASTA_RB','DEVOLUCION_ATRO','DEVOLUCION_JJ'];
+/* Inventario manda: si Inventario lo tiene entregado / fuera de operación de patio, no cuenta en ningún patio */
+const ubic = e => !e || FUERA.includes(e.estatus) ? null : (e.patio_fisico_id || e.patio_id || null);
 
 /* ============================ CONEXIÓN ============================== */
 let SB = null, CORE = null, SESION = null;
@@ -524,7 +525,9 @@ async function aplicarLocal(m){
   else if(m.tipo_mov==='salida')   { e.patio_fisico_id = null;
     e.estatus = ({Cliente:'ENTREGADO','Otro patio':'EN_TRANSITO',Taller:'EN_TRANSITO',Venta:'RESIDUAL_PAGADO',Subasta:'SUBASTA_RB'})[m.destino_tipo] || e.estatus; }
   else if(m.tipo_mov==='traspaso') { e.patio_fisico_id = null; e.estatus = 'EN_TRANSITO'; }   // viaja: llega con su entrada
-  else                             { e.patio_fisico_id = Number(m.patio_id)||null; e.patio_id = e.patio_fisico_id; e.estatus = 'DISPONIBLE'; }
+  else                             { e.patio_fisico_id = Number(m.patio_id)||null; e.patio_id = e.patio_fisico_id;
+    // Inventario decide el estatus; solo una devolución o la llegada de un traslado lo regresan a pendiente
+    if(m.motivo_entrada==='DEVOLUCION' || e.estatus==='EN_TRANSITO') e.estatus = 'PENDIENTE'; }
   if(m.tipo_mov==='salida' && m.destino_tipo==='Cliente') e.cliente = m.destino_nombre;
   if(directo){ await store.put('equipos', e); return; }
   if(m.tipo_mov==='entrada' && m.motivo_entrada!=='SERVICIO') e.cliente = '';
@@ -599,16 +602,23 @@ function vistaHoy(){
 function vistaBuscar(){
   const q = norm(S.busca);
   const res = q.length>=3 ? S.equipos.filter(e=>norm(e.niv).includes(q)||norm(e.placa).includes(q)).slice(0,25) : [];
-  const g = {};
-  S.equipos.forEach(e=>{ const k = ubic(e) ? nombrePatio(ubic(e)) : '(fuera de patio)'; g[k]=(g[k]||0)+1; });
+  const g = {}; let enPatio = 0, fuera = 0;
+  S.equipos.forEach(e=>{
+    const u = ubic(e); if(!u){ fuera++; return; }
+    enPatio++; const k = nombrePatio(u);
+    g[k] = g[k] || {n:0, fis:0}; g[k].n++; if(e.patio_fisico_id) g[k].fis++;
+  });
   $('#view-buscar').innerHTML = `
     <div class="buscador" style="margin-top:12px"><input id="qBuscar" placeholder="NIV o placas" value="${esc(S.busca)}"></div>
     ${q.length>=3
       ? (res.length ? res.map(itemEquipo).join('') : '<div class="vacio">Sin coincidencias en el padrón descargado.</div>')
       : `<h2 class="sec">Dónde está la flota</h2>
+         <p class="hint" style="margin:-4px 0 8px">Equipos sin entregar según Inventario. «Confirmados» = registrados físicamente por caseta o levantamiento.</p>
          <div class="card tight"><table class="mini">
-         ${Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,25).map(([p,n])=>`<tr><td>${esc(p)}</td><td>${n}</td></tr>`).join('')}
-         <tr><td><b>Total</b></td><td>${S.equipos.length}</td></tr></table></div>`}
+         <tr><td><b>Patio</b></td><td style="text-align:right"><b>Confirmados</b></td><td><b>En patio</b></td></tr>
+         ${Object.entries(g).sort((a,b)=>b[1].n-a[1].n).map(([p,x])=>`<tr><td>${esc(p)}</td><td style="text-align:right;color:var(--muted,#64748b)">${x.fis}</td><td>${x.n}</td></tr>`).join('')}
+         <tr><td><b>Total en patios</b></td><td style="text-align:right">${Object.values(g).reduce((a,x)=>a+x.fis,0)}</td><td><b>${enPatio}</b></td></tr>
+         <tr><td>Entregados / fuera de patio</td><td></td><td>${fuera}</td></tr></table></div>`}
     <div style="height:20px"></div>`;
   const el=$('#qBuscar');
   el.oninput = e => { S.busca=e.target.value; const p=e.target.selectionStart; vistaBuscar(); const n=$('#qBuscar'); n.focus(); n.setSelectionRange(p,p); };
