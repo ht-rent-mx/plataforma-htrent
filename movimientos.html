@@ -725,7 +725,7 @@ function pintarMov(){
     <div class="card">
       <div class="grid2">
         <label><span class="lbl">Patio (el de tu sesión)</span><input id="mPatio" value="${esc(nombrePatio(S.patioId))}" readonly style="background:var(--bg2,#eef1f5);font-weight:600"></label>
-        <label><span class="lbl">Fecha y hora</span><input type="datetime-local" id="mFecha" value="${esc(paraInput(m.fecha))}"></label>
+        <label><span class="lbl">Fecha y hora</span><input type="datetime-local" id="mFecha" value="${esc(paraInput(m.fecha))}" max="${esc(paraInput(new Date(Date.now()+15*60*1000).toISOString()))}"></label>
       </div>
       ${es==='entrada' ? `
         <label><span class="lbl">Motivo de la entrada</span>
@@ -1064,12 +1064,42 @@ function tomarGPS(){
 }
 
 /* ----------------------------- Guardar ------------------------------ */
+/* Candado de fechas: sin fechas futuras; aviso si es atrasada o anterior al último movimiento del equipo
+   (Inventario ignora un movimiento con fecha anterior a otro ya registrado del mismo equipo) */
+async function validarFechaMov(m){
+  const f = new Date(m.fecha);
+  if(isNaN(f.getTime())){ nota('La fecha y hora no es válida'); $('#mFecha').focus(); return false; }
+  const ahora = Date.now();
+  if(f.getTime() > ahora + 15*60*1000){
+    nota('La fecha no puede ser futura. Revisa el día, el mes y la hora.', 6000); $('#mFecha').focus(); return false;
+  }
+  let ult = S.movimientos.filter(x=>x.equipo_id===m.equipo_id && x.id!==m.id && ['entrada','salida','traspaso'].includes(x.tipo_mov))
+              .sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0] || null;
+  if(SB && navigator.onLine){
+    try{
+      const { data } = await CORE.from('movimientos').select('id,tipo_mov,fecha')
+        .eq('equipo_id', m.equipo_id).in('tipo_mov',['entrada','salida','traspaso'])
+        .neq('id', m.id).order('fecha',{ascending:false}).limit(1);
+      const r = data && data[0];
+      if(r && (!ult || (r.fecha||'') > (ult.fecha||''))) ult = r;
+    }catch(e){}
+  }
+  if(ult && ult.fecha && f.getTime() < new Date(ult.fecha).getTime()){
+    return await preguntar(`Este equipo ya tiene un movimiento posterior: ${ult.tipo_mov} del ${fCorta(ult.fecha)}.\n\nCon la fecha que capturaste (${fCorta(m.fecha)}) el movimiento se guarda en el histórico, pero Inventario NO se va a actualizar.\n\nSi la fecha está mal, cancela y corrígela.`, 'Guardar así');
+  }
+  const dias = Math.floor((ahora - f.getTime())/86400000);
+  if(dias > 3){
+    return await preguntar(`La fecha capturada es de hace ${dias} días (${fCorta(m.fecha)}).\n\n¿Es correcta?`, 'Sí, es correcta');
+  }
+  return true;
+}
 async function guardarMov(){
   const m = movActual(); if(!m) return;
   if(!m.equipo_id){ nota('Primero elige el equipo'); return; }
   m.patio_id = S.patioId;              // el patio del movimiento es siempre el de la sesión
   if(!m.patio_id){ nota('Falta el patio: elígelo en Sesión'); return; }
   if($('#mFecha').value) m.fecha = new Date($('#mFecha').value).toISOString();
+  if(!(await validarFechaMov(m))) return;
   if(m.tipo_mov==='entrada'){
     m.motivo_entrada = $('#mMotivoEntrada').value;
     const o = CAT.motivosEntrada.find(x=>x.v===m.motivo_entrada);
