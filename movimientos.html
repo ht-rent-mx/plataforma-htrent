@@ -49,6 +49,20 @@ label>span.lbl{margin-bottom:5px}
 .mini td:last-child{text-align:right;font-family:var(--mono);font-weight:700}
 .vacio{text-align:center;padding:30px 12px}
 
+/* historial compartido */
+.filtros{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 6px}
+.filtros .full{grid-column:1/-1}
+.filtros select,.filtros input{width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}
+.chips button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;
+  padding:6px 12px;font-size:12.5px;font-weight:600}
+.chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.quien{font-size:12px;color:var(--muted)}
+.quien b{color:var(--ink);font-weight:600}
+.galeria{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.galeria img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer;background:var(--line)}
+.galeria figure{margin:0}.galeria figcaption{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.2}
+
 /* renglones de lista */
 .item{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--edge);border-radius:var(--r);
   padding:11px 12px;margin-bottom:8px;display:block;width:100%;text-align:left;cursor:pointer}
@@ -171,14 +185,14 @@ label>span.lbl{margin-bottom:5px}
   <div id="franja"></div>
   <div class="cifras" id="tablero" style="margin:14px 0"></div>
   <div id="view-capturar"></div>
-  <div id="view-hoy" class="hidden"></div>
+  <div id="view-historial" class="hidden"></div>
   <div id="view-buscar" class="hidden"></div>
   <div id="view-sesion" class="hidden"></div>
 </main>
 
 <nav class="tabs">
   <button data-tab="capturar" class="on"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Capturar</button>
-  <button data-tab="hoy"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Hoy</button>
+  <button data-tab="historial"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l3 3"/></svg>Historial</button>
   <button data-tab="buscar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Buscar</button>
   <button data-tab="sesion"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10l2 2M19 5l-2 2M7 17l-2 2"/></svg>Sesión</button>
 </nav>
@@ -205,6 +219,15 @@ label>span.lbl{margin-bottom:5px}
   <div class="sheet-body" id="unidadBody"></div>
 </section>
 
+<section class="sheet" id="sheetDetalle">
+  <div class="sheet-head"><div class="barra">
+    <button class="salir" onclick="cerrarDetalle()">← Volver</button>
+    <span class="titulo">Detalle del movimiento</span>
+    <div class="sp"></div>
+  </div></div>
+  <div class="sheet-body" id="detalleBody"></div>
+</section>
+
 <div class="nota" id="nota" role="status"></div>
 <input type="file" id="fileFoto" accept="image/*" capture="environment" multiple class="hidden">
 <input type="file" id="fileGaleria" accept="image/*" multiple class="hidden">
@@ -216,7 +239,7 @@ label>span.lbl{margin-bottom:5px}
    Vive sobre core: equipos, patios, fotos, eventos y adicionales.
    Captura en campo con cola local: si no hay señal, se guarda y sube después.
    ===================================================================== */
-const APP_VERSION = 'v10 · plataforma · 22 oct 2026';
+const APP_VERSION = 'v11 · plataforma · 8 dic 2026';
 
 const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
@@ -255,7 +278,8 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&0x3|0x8)).toString(16);}));
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,' ').replace(/\s+/g,' ').trim();
-const hoy = () => new Date().toISOString().slice(0,10);
+const diaLocal = t => { const d = t ? new Date(t) : new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const hoy = () => diaLocal();
 const stamp = () => new Date().toLocaleString('es-MX',{hour12:false});
 const fCorta = t => t ? new Date(t).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
 function opciones(arr, sel){
@@ -326,7 +350,10 @@ const store = {
 
 /* --------------------------- ESTADO --------------------------------- */
 const S = { tab:'capturar', yo:null, patioId:'', equipos:[], patios:[], movimientos:[], fotos:[],
-            busca:'', movId:null, borrador:null };
+            busca:'', movId:null, borrador:null,
+            hoyEq:[],                       // movimientos de hoy de TODO el equipo (todos los dispositivos)
+            hist:{ rows:[], cargando:false, error:'', actualizado:'',
+                   f:{ periodo:'hoy', patio:'', tipo:'', texto:'' } } };
 const nuevoMov = o => Object.assign({
   id:uid(), equipo_id:'', niv:'', tipo_mov:'entrada', fecha:new Date().toISOString(),
   patio_id:'', patio_destino_id:'', origen_tipo:'', origen_nombre:'', destino_tipo:'', destino_nombre:'',
@@ -442,6 +469,7 @@ async function sincronizar(){
     await subirFotos();
     await repararSubidos();
     SYNC.ultimo = stamp();
+    await refrescarCompartido();
     if(SYNC.fallos.length) SYNC.error = `No subió: ${SYNC.fallos[0]}${SYNC.fallos.length>1?` (y ${SYNC.fallos.length-1} más)`:''}`;
   }catch(err){
     const m = (err && err.message) || '';
@@ -535,10 +563,95 @@ async function aplicarLocal(m){
 }
 window.addEventListener('online', ()=>{ nota('Conexión recuperada'); sincronizar(); });
 
+/* ===================== HISTORIAL COMPARTIDO =========================
+   Lo que registró cualquier persona, en cualquier dispositivo, sale de
+   core.historial_movimientos(). Se mezcla con lo que este dispositivo
+   todavía no sube, para que nada se pierda de vista.
+   ===================================================================== */
+const inicioDia = (d=new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+function rangoPeriodo(p){
+  const h = inicioDia();
+  if(p==='hoy')   return { desde:h.toISOString(), hasta:null };
+  if(p==='ayer')  { const a=new Date(h); a.setDate(a.getDate()-1); return { desde:a.toISOString(), hasta:h.toISOString() }; }
+  if(p==='7')     { const a=new Date(h); a.setDate(a.getDate()-6);  return { desde:a.toISOString(), hasta:null }; }
+  if(p==='30')    { const a=new Date(h); a.setDate(a.getDate()-29); return { desde:a.toISOString(), hasta:null }; }
+  return { desde:null, hasta:null };                                   // todo
+}
+/* movimiento capturado en este dispositivo → mismo formato que el servidor */
+function filaLocal(m){
+  const e = equipoDe(m.equipo_id) || {};
+  return { id:m.id, equipo_id:m.equipo_id, niv:m.niv||e.niv||'', placa:e.placa||'', tipo_equipo:e.tipo||'',
+    tipo_mov:m.tipo_mov, fecha:m.fecha, patio_id:m.patio_id?Number(m.patio_id):null, patio:nombrePatio(m.patio_id),
+    patio_destino_id:m.patio_destino_id?Number(m.patio_destino_id):null, patio_destino:nombrePatio(m.patio_destino_id),
+    origen_tipo:m.origen_tipo, origen_nombre:m.origen_nombre, destino_tipo:m.destino_tipo, destino_nombre:m.destino_nombre,
+    motivo_entrada:m.motivo_entrada, operador:m.operador, placas_tractor:m.placas_tractor, carta_porte:m.carta_porte,
+    condicion:m.condicion, adicionales:m.adicionales||[], obs:m.obs,
+    registrado_por:S.yo?S.yo.id:null, registrado_nombre:(S.yo&&S.yo.nombre)||'Este dispositivo',
+    fotos:fotosDe(m.id).length, _local:true, _dirty:!!m.dirty };
+}
+function cumpleFiltro(r, f, rango){
+  if(rango.desde && r.fecha < rango.desde) return false;
+  if(rango.hasta && r.fecha >= rango.hasta) return false;
+  if(f.patio && String(r.patio_id)!==String(f.patio) && String(r.patio_destino_id)!==String(f.patio)) return false;
+  if(f.tipo && r.tipo_mov!==f.tipo) return false;
+  const q = norm(f.texto); if(q && ![r.niv,r.placa,r.origen_nombre,r.destino_nombre,r.operador,r.registrado_nombre].some(x=>norm(x).includes(q))) return false;
+  return true;
+}
+/* servidor + lo local que aún no aparece arriba */
+function mezclar(server, f){
+  const rango = rangoPeriodo(f.periodo);
+  const ids = new Set(server.map(r=>r.id));
+  const locales = S.movimientos.filter(m=>!ids.has(m.id)).map(filaLocal).filter(r=>cumpleFiltro(r,f,rango));
+  return server.concat(locales).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+}
+async function pedirHistorial(f, limite=300){
+  const r = rangoPeriodo(f.periodo);
+  const { data, error } = await CORE.rpc('historial_movimientos', {
+    p_desde:r.desde, p_hasta:r.hasta, p_patio:f.patio?Number(f.patio):null,
+    p_tipo:f.tipo||null, p_texto:(f.texto||'').trim()||null, p_limite:limite });
+  if(error) throw error;
+  return data || [];
+}
+/* Movimientos de hoy de todo el equipo: alimentan el tablero y "Últimos movimientos" */
+async function cargarHoyEquipo(){
+  if(!SB || !SESION || !navigator.onLine) return;
+  try{
+    S.hoyEq = await pedirHistorial({periodo:'hoy'}, 500);
+    await store.put('kv',{k:'hoyEq', v:{dia:hoy(), rows:S.hoyEq}});
+  }catch(e){}
+}
+const hoyDelPatio = () => mezclar(S.hoyEq, {periodo:'hoy', patio:S.patioId||'', tipo:'', texto:''});
+let histT=null;
+async function cargarHistorial(){
+  const H = S.hist;
+  if(!SB || !SESION){ return; }
+  if(!navigator.onLine){ H.error='Sin señal: se muestra lo último descargado y lo de este dispositivo.'; if(S.tab==='historial') vistaHistorial(); return; }
+  H.cargando=true; H.error=''; if(S.tab==='historial') vistaHistorial();
+  try{
+    H.rows = await pedirHistorial(H.f);
+    H.actualizado = stamp();
+    await store.put('kv',{k:'hist', v:{f:H.f, rows:H.rows, actualizado:H.actualizado}});
+  }catch(e){
+    H.error = (e && e.message || '').includes('Failed to fetch') ? 'Se cortó la conexión.' : ('No se pudo cargar el historial: '+((e&&e.message)||''));
+  }
+  H.cargando=false; if(S.tab==='historial') vistaHistorial();
+}
+function filtroHist(k, v){
+  S.hist.f[k]=v;
+  clearTimeout(histT); histT=setTimeout(cargarHistorial, k==='texto'?450:0);
+  if(k!=='texto') vistaHistorial();
+}
+async function refrescarCompartido(){
+  await cargarHoyEquipo();
+  if(S.tab==='historial') await cargarHistorial();
+  pintar();
+}
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && navigator.onLine) refrescarCompartido(); });
+
 /* ============================== VISTAS ============================== */
 function pintar(){
-  ['capturar','hoy','buscar','sesion'].forEach(t=>$('#view-'+t).classList.toggle('hidden', t!==S.tab));
-  const hoyN = S.movimientos.filter(m=>(m.fecha||'').slice(0,10)===hoy()).length;
+  ['capturar','historial','buscar','sesion'].forEach(t=>$('#view-'+t).classList.toggle('hidden', t!==S.tab));
+  const hoyN = hoyDelPatio().length;
   const pend = pendientes();
   $('#hSub').textContent = S.patioId
     ? `${nombrePatio(S.patioId)} · ${hoyN} movimientos hoy · ${SYNC.corriendo?'subiendo…':pend?pend+' en cola':'al día'}`
@@ -547,12 +660,12 @@ function pintar(){
   $('#franja').innerHTML = SYNC.error ? `<div class="franja"><p>${esc(SYNC.error)}</p>
       <button class="btn chico" onclick="sincronizar()">Reintentar</button></div>` : '';
   if(S.tab==='capturar') vistaCapturar();
-  if(S.tab==='hoy')      vistaHoy();
+  if(S.tab==='historial') vistaHistorial();
   if(S.tab==='buscar')   vistaBuscar();
   if(S.tab==='sesion')   vistaSesion();
 }
 function tablero(hoyN, pend){
-  const hs = S.movimientos.filter(m=>(m.fecha||'').slice(0,10)===hoy());
+  const hs = hoyDelPatio();                 // todo el equipo, en el patio de esta sesión
   const c = t => hs.filter(m=>m.tipo_mov===t).length;
   return `
     <div class="cifra"><div class="n">${c('entrada')}</div><div class="t">Entradas hoy</div></div>
@@ -575,8 +688,9 @@ function vistaCapturar(){
       <button class="tra" onclick="nuevoMovimiento('traspaso')" ${listo?'':'disabled'}>
         <svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Traspaso a otro patio</button>
     </div>
-    <h2 class="sec">Últimos movimientos</h2>
-    ${S.movimientos.slice(0,6).map(itemMov).join('') || '<div class="vacio">Todavía no hay movimientos registrados en este dispositivo.</div>'}
+    <h2 class="sec">Últimos movimientos de hoy${S.patioId?' · '+esc(nombrePatio(S.patioId)):''}</h2>
+    ${hoyDelPatio().slice(0,6).map(itemHist).join('') || '<div class="vacio">Hoy no hay movimientos registrados en este patio.</div>'}
+    ${S.patioId?`<button class="btn claro ancho" onclick="irHistorial()">Ver historial completo</button>`:''}
     <div style="height:20px"></div>`;
 }
 function itemMov(m){
@@ -592,13 +706,116 @@ function itemMov(m){
       <span class="sp"></span>
       <span class="count">${fCorta(m.fecha)} · ${fotosDe(m.id).length} fotos</span></div></button>`;
 }
-function vistaHoy(){
-  const hs = S.movimientos.filter(m=>(m.fecha||'').slice(0,10)===hoy());
-  $('#view-hoy').innerHTML = `
-    <h2 class="sec">Movimientos de hoy</h2>
-    ${hs.length ? hs.map(itemMov).join('') : '<div class="vacio">Sin movimientos hoy.</div>'}
-    <div style="height:20px"></div>`;
+const TIPO_MOV = {entrada:['t-ent','Entrada'],salida:['t-sal','Salida'],traspaso:['t-tra','Traspaso']};
+function contraDe(r){
+  return r.tipo_mov==='entrada' ? (r.origen_nombre||r.origen_tipo)
+       : r.tipo_mov==='traspaso' ? ('→ '+(r.patio_destino||nombrePatio(r.patio_destino_id)))
+       : (r.destino_tipo==='Otro patio' && r.patio_destino ? '→ '+r.patio_destino : r.destino_nombre);
 }
+function itemHist(r){
+  const t = TIPO_MOV[r.tipo_mov]||['t-lev',r.tipo_mov];
+  return `<button class="item ${r.tipo_mov}" onclick="verMovimiento('${r.id}')">
+    <div class="niv">${esc(r.niv||'')}</div>
+    <div class="meta">${esc([r.tipo_equipo, r.patio||nombrePatio(r.patio_id), contraDe(r)].filter(Boolean).join(' · '))}</div>
+    <div class="foot"><span class="tag ${t[0]}">${t[1]}</span>
+      ${r._dirty?'<span class="tag t-pend">Sin subir</span>':''}
+      <span class="quien">Registró <b>${esc(r.registrado_nombre||'—')}</b></span>
+      <span class="sp"></span>
+      <span class="count">${esc(fCorta(r.fecha))} · ${r.fotos||0} fotos</span></div></button>`;
+}
+function irHistorial(){
+  S.hist.f.patio = S.patioId||''; S.tab='historial';
+  $$('nav.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='historial'));
+  pintar(); cargarHistorial();
+}
+function vistaHistorial(){
+  const H = S.hist, f = H.f;
+  const filas = mezclar(H.rows, f);
+  const per = [['hoy','Hoy'],['ayer','Ayer'],['7','7 días'],['30','30 días'],['todo','Todo']];
+  const c = t => filas.filter(r=>r.tipo_mov===t).length;
+  const activo = document.activeElement && document.activeElement.id==='hTexto';
+  const pos = activo ? document.activeElement.selectionStart : null;
+  $('#view-historial').innerHTML = `
+    <h2 class="sec">Historial de movimientos</h2>
+    <p class="hint" style="margin-top:-4px">Lo registrado por todo el equipo, desde cualquier dispositivo.</p>
+    <div class="filtros">
+      <div class="chips">${per.map(([v,t])=>`<button class="${f.periodo===v?'on':''}" onclick="filtroHist('periodo','${v}')">${t}</button>`).join('')}</div>
+      <select onchange="filtroHist('patio',this.value)"><option value="">Todos los patios</option>${opcionesPatio(f.patio).replace(/<option value="">[^<]*<\/option>/,'')}</select>
+      <select onchange="filtroHist('tipo',this.value)">
+        <option value="" ${!f.tipo?'selected':''}>Todos los tipos</option>
+        <option value="entrada" ${f.tipo==='entrada'?'selected':''}>Entradas</option>
+        <option value="salida" ${f.tipo==='salida'?'selected':''}>Salidas</option>
+        <option value="traspaso" ${f.tipo==='traspaso'?'selected':''}>Traspasos</option>
+      </select>
+      <div class="buscador full"><input id="hTexto" placeholder="NIV, placas, cliente, operador o quién registró" value="${esc(f.texto)}" oninput="filtroHist('texto',this.value)"></div>
+    </div>
+    ${H.error?`<div class="banner b-warn">${esc(H.error)}</div>`:''}
+    <div class="row" style="margin:4px 0 10px">
+      <span class="hint" style="margin:0">${filas.length} movimientos · ${c('entrada')} entradas · ${c('salida')} salidas · ${c('traspaso')} traspasos</span>
+      <span class="sp"></span>
+      <button class="btn chico claro" onclick="cargarHistorial()" ${H.cargando?'disabled':''}>${H.cargando?'Cargando…':'Actualizar'}</button>
+    </div>
+    ${filas.length ? filas.map(itemHist).join('') : `<div class="vacio">${H.cargando?'Cargando…':'Sin movimientos con estos filtros.'}</div>`}
+    ${H.rows.length>=300?'<p class="hint">Se muestran los 300 más recientes; usa los filtros para acotar.</p>':''}
+    ${H.actualizado?`<p class="hint">Actualizado: ${esc(H.actualizado)}</p>`:''}
+    <div style="height:20px"></div>`;
+  if(activo){ const n=$('#hTexto'); n.focus(); if(pos!=null) n.setSelectionRange(pos,pos); }
+}
+
+/* ---------------------- detalle de un movimiento -------------------- */
+const MOTIVO_TXT = v => ((CAT.motivosEntrada||[]).find(x=>x.v===v)||{}).t || v || '';
+async function verMovimiento(id){
+  const r = mezclar(S.hist.rows.concat(S.hoyEq.filter(x=>!S.hist.rows.some(y=>y.id===x.id))), {periodo:'todo',patio:'',tipo:'',texto:''})
+              .find(x=>x.id===id);
+  if(!r) return;
+  const t = TIPO_MOV[r.tipo_mov]||['',r.tipo_mov];
+  const adic = (r.adicionales||[]).map(a=> esGPS(a) ? `GPS${a.serie?' serie '+a.serie:''}` : `${a.nombre} (${a.cantidad})`).join(', ');
+  const fila = (k,v) => v ? `<tr><td>${k}</td><td style="font-family:var(--sans);font-weight:600">${esc(v)}</td></tr>` : '';
+  $('#detalleBody').innerHTML = `
+    <h2 class="sec">${t[1]}</h2>
+    <div class="card">
+      <div class="mono" style="font-size:17px;font-weight:700">${esc(r.niv||'')}</div>
+      <div class="hint">${esc([r.tipo_equipo, r.placa].filter(Boolean).join(' · '))}</div>
+      <table class="mini" style="margin-top:10px">
+        ${fila('Fecha', fCorta(r.fecha))}
+        ${fila('Registró', r.registrado_nombre)}
+        ${fila('Patio', r.patio || nombrePatio(r.patio_id))}
+        ${r.tipo_mov==='entrada' ? fila('Motivo', MOTIVO_TXT(r.motivo_entrada)) + fila('Procedencia', [r.origen_tipo, r.origen_nombre].filter(Boolean).join(' · ')) : ''}
+        ${r.tipo_mov!=='entrada' ? fila('Destino', [r.destino_tipo, r.destino_nombre, r.patio_destino].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(' · ')) : ''}
+        ${fila('Operador', r.operador)}
+        ${fila('Placas tractor', r.placas_tractor)}
+        ${fila('Carta porte', r.carta_porte)}
+        ${fila('Condición', r.condicion)}
+        ${fila('Adicionales', adic)}
+        ${fila('Observaciones', r.obs)}
+        ${r._dirty?fila('Estado','Sin subir (solo en este dispositivo)'):''}
+      </table>
+      <button class="btn claro ancho" style="margin-top:12px" onclick="cerrarDetalle();verUnidad('${r.equipo_id}')">Ver histórico del equipo</button>
+    </div>
+    <h2 class="sec">Fotos</h2>
+    <div class="card" id="detFotos"><div class="cargando">Cargando fotos…</div></div>
+    <div style="height:24px"></div>`;
+  $('#sheetDetalle').classList.add('open'); document.body.style.overflow='hidden';
+  // fotos: las locales al momento; las del servidor con liga temporal
+  const locales = fotosDe(r.id).filter(f=>f.thumb).map(f=>({src:f.thumb, angulo:f.angulo, local:f.id}));
+  let remotas = [];
+  if(SB && navigator.onLine && !r._dirty){
+    try{
+      const { data } = await CORE.rpc('fotos_movimiento', { p_mov:r.id });
+      const sin = (data||[]).filter(f=>!locales.some(l=>l.local===f.id));
+      if(sin.length){
+        const { data:urls } = await CORE.storage.from(BUCKET).createSignedUrls(sin.map(f=>f.ruta_storage), 3600);
+        remotas = sin.map((f,i)=>({src:(urls&&urls[i]&&urls[i].signedUrl)||'', angulo:f.angulo})).filter(x=>x.src);
+      }
+    }catch(e){}
+  }
+  const todas = locales.concat(remotas);
+  const box = $('#detFotos'); if(!box) return;
+  box.innerHTML = todas.length
+    ? `<div class="galeria">${todas.map(x=>`<figure><img loading="lazy" src="${esc(x.src)}" onclick="window.open(this.src,'_blank')"><figcaption>${esc(x.angulo||'')}</figcaption></figure>`).join('')}</div>`
+    : `<p class="vacio">${navigator.onLine?'Sin fotos.':'Sin señal: las fotos se ven al recuperar conexión.'}</p>`;
+}
+function cerrarDetalle(){ $('#sheetDetalle').classList.remove('open'); document.body.style.overflow=''; }
 function vistaBuscar(){
   const q = norm(S.busca);
   const res = q.length>=3 ? S.equipos.filter(e=>norm(e.niv).includes(q)||norm(e.placa).includes(q)).slice(0,25) : [];
@@ -1174,9 +1391,15 @@ async function verUnidad(equipoId){
   let movs = S.movimientos.filter(m=>m.equipo_id===equipoId);
   if(SB && navigator.onLine){
     try{
-      const { data } = await CORE.from('movimientos').select('*').eq('equipo_id', equipoId).order('fecha',{ascending:false}).limit(60);
+      const [{ data }, { data:quien }] = await Promise.all([
+        CORE.from('movimientos').select('*').eq('equipo_id', equipoId).order('fecha',{ascending:false}).limit(60),
+        e.niv ? CORE.rpc('historial_movimientos', { p_desde:null, p_hasta:null, p_patio:null, p_tipo:null, p_texto:e.niv, p_limite:200 })
+              : Promise.resolve({data:[]})
+      ]);
+      const nombres = Object.fromEntries((quien||[]).map(r=>[r.id, r.registrado_nombre]));
       const ids = new Set(movs.map(m=>m.id));
       movs = movs.concat((data||[]).filter(r=>!ids.has(r.id)));
+      movs = movs.map(m=> Object.assign({}, m, { registrado_nombre: nombres[m.id] || (m.dirty && S.yo ? S.yo.nombre : '') }));
     }catch(err){}
   }
   movs.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
@@ -1201,7 +1424,7 @@ async function verUnidad(equipoId){
         const adic = (m.adicionales||[]).map(a=> esGPS(a) ? `GPS${a.serie?' serie '+a.serie:''}` : `${a.nombre} (${a.cantidad})`).join(', ');
         return `<li class="${t[0]}">
           <span class="t">${t[1]}${contra?' · '+esc(contra):''}</span>
-          <span class="m">${esc(fCorta(m.fecha))} · ${esc(nombrePatio(m.patio_id))}${m.dirty?' · sin subir':''}</span>
+          <span class="m">${esc(fCorta(m.fecha))} · ${esc(nombrePatio(m.patio_id))}${m.registrado_nombre?' · '+esc(m.registrado_nombre):''}${m.dirty?' · sin subir':''}</span>
           ${adic?`<div class="c">${esc(adic)}</div>`:''}
           ${m.obs?`<div class="c">${esc(m.obs)}</div>`:''}
         </li>`;
@@ -1214,12 +1437,15 @@ function cerrarUnidad(){ $('#sheetUnidad').classList.remove('open'); document.bo
 /* ============================== ARRANQUE ============================ */
 $$('nav.tabs button').forEach(b=>b.onclick=()=>{
   S.tab=b.dataset.tab; $$('nav.tabs button').forEach(x=>x.classList.toggle('on',x===b)); pintar();
+  if(S.tab==='historial') cargarHistorial();
 });
 (async function init(){
   await abrirDB();
   const kp = await store.get('kv','patioId');     S.patioId = (kp&&kp.v)||'';
   const ka = await store.get('kv','adicionales'); CAT.adicionales = (ka&&ka.v)||[];
   const kb = await store.get('kv','bloqueos');    S.bloqueos = (kb&&kb.v)||{};
+  const kh = await store.get('kv','hoyEq');       if(kh&&kh.v&&kh.v.dia===hoy()) S.hoyEq = kh.v.rows||[];
+  const kH = await store.get('kv','hist');        if(kH&&kH.v){ S.hist.rows=kH.v.rows||[]; S.hist.f=Object.assign(S.hist.f, kH.v.f||{}); S.hist.actualizado=kH.v.actualizado||''; }
   const kc = await store.get('kv','catEntrada');  if(kc&&kc.v){ CAT.quienInforma = kc.v.q||[]; CAT.motivosDev = kc.v.m||[]; }
   S.patios      = await store.all('patios');
   S.equipos     = await store.all('equipos');

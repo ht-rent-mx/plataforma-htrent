@@ -3,7 +3,7 @@
 // service worker controla TODAS las páginas (index.html, mapa-patios.html, inventario/...).
 // Por eso las páginas propias se piden siempre a la red primero; la copia guardada
 // solo se usa si no hay conexión (caseta sin señal).
-const VERSION = 'mov-v17-2026-12-07';
+const VERSION = 'mov-v18-2026-12-08';
 const CACHE = 'movimientos-ht-' + VERSION;
 const EXTERNOS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',
