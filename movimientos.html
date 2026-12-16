@@ -71,6 +71,7 @@ label>span.lbl{margin-bottom:5px}
 .item.salida{border-left-color:var(--red)}
 .item.traspaso{border-left-color:var(--navy)}
 .item.levantamiento{border-left-color:var(--pend)}
+.item.llantas{border-left-color:var(--amber)}
 .item .niv{font-family:var(--mono);font-size:14.5px;font-weight:700;word-break:break-all;color:var(--ink)}
 .item .meta{font-size:12.5px;color:var(--muted);margin-top:3px}
 .item .foot{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
@@ -84,6 +85,7 @@ label>span.lbl{margin-bottom:5px}
 .t-tra{background:var(--navy);color:#fff}
 .t-lev{background:var(--pend);color:var(--muted)}
 .t-pend{background:var(--amber-soft);color:#7A5200;border:1px solid var(--amber)}
+.t-lla{background:#2B2B2B;color:#fff}
 
 /* avisos */
 .banner{border-radius:var(--r);padding:11px 13px;font-size:13.5px;margin:12px 0;border-left:6px solid var(--navy);background:var(--surface);border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -100,6 +102,12 @@ label>span.lbl{margin-bottom:5px}
 .big button.ent{border-color:var(--lime);color:var(--lime-ink)}
 .big button.sal{border-color:var(--red);color:var(--red)}
 .big button.tra{border-color:var(--navy);color:var(--navy)}
+.big button.lla{border-color:var(--amber);color:#7A5200}
+/* cambio de llantas */
+.eq-pick{border:1px solid var(--line);border-radius:var(--r);padding:10px;background:var(--bg);margin-top:8px}
+.eq-pick .rol{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ll-row{border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:10px;background:var(--bg)}
+.ll-row .sub{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:10px}
 .big button[disabled]{opacity:.45}
 
 /* fotos */
@@ -210,6 +218,19 @@ label>span.lbl{margin-bottom:5px}
   </div></div>
 </section>
 
+<section class="sheet" id="sheetLl">
+  <div class="sheet-head"><div class="barra">
+    <button class="salir" onclick="cerrarCambio()">← Volver</button>
+    <span class="titulo">Cambio de llantas</span>
+    <div class="sp"></div>
+  </div></div>
+  <div class="sheet-body" id="llBody"></div>
+  <div class="sheet-foot"><div class="inner">
+    <button class="btn claro" onclick="cerrarCambio()">Cancelar</button>
+    <button class="btn" onclick="guardarCambio()">Registrar cambio</button>
+  </div></div>
+</section>
+
 <section class="sheet" id="sheetUnidad">
   <div class="sheet-head"><div class="barra">
     <button class="salir" onclick="cerrarUnidad()">← Volver</button>
@@ -239,7 +260,7 @@ label>span.lbl{margin-bottom:5px}
    Vive sobre core: equipos, patios, fotos, eventos y adicionales.
    Captura en campo con cola local: si no hay señal, se guarda y sube después.
    ===================================================================== */
-const APP_VERSION = 'v11 · plataforma · 8 dic 2026';
+const APP_VERSION = 'v12 · plataforma · 16 dic 2026';
 
 const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
@@ -268,7 +289,17 @@ const CAT = {
   destinoOpc: ["Cliente", BROKER_TXT, "Otro patio","Taller","Venta","Subasta","Sin especificar"],
   angulos: ["Frontal","Lateral izquierdo","Lateral derecho","Trasera","NIV grabado","Placas",
             "Piso / plataforma","Ejes y suspensión","Llantas","Adicionales","Daños","Documentos"],
-  adicionales: []            // se llena de core.catalogo_adicionales
+  adicionales: [],           // se llena de core.catalogo_adicionales
+  /* Cambio de llantas entre equipos */
+  motivosLlanta: ["Unidad devuelta con llantas dañadas","Preparar unidad para entrega","Llanta ponchada o reventada","Otro"],
+  posicionesLlanta: (()=>{ const r=[]; for(let e=1;e<=4;e++) for(const l of ['Izq','Der']) for(const p of ['exterior','interior']) r.push(`Eje ${e} · ${l} · ${p}`); r.push('Refacción'); return r; })(),
+  destinoRetirada: [
+    {v:'DONANTE', t:'Se monta en la unidad que dio la llanta'},
+    {v:'DESECHO', t:'Desecho (ya no sirve)'},
+    {v:'ALMACEN', t:'Almacén o reparación'}
+  ],
+  condicionLlanta: ["Buena","Regular","Mala","Ponchada / reventada"],
+  angulosLlanta: ["Llantas","Serie / DOT","Unidad que dio","Unidad que recibió"]
 };
 
 /* ------------------------------ UTILS ------------------------------- */
@@ -352,7 +383,9 @@ const store = {
 const S = { tab:'capturar', yo:null, patioId:'', equipos:[], patios:[], movimientos:[], fotos:[],
             busca:'', movId:null, borrador:null,
             hoyEq:[],                       // movimientos de hoy de TODO el equipo (todos los dispositivos)
-            hist:{ rows:[], cargando:false, error:'', actualizado:'',
+            cambios:[], llBorrador:null,     // cambios de llantas (cola local) y el que se está capturando
+            llPend:{},                      // equipo_id → cambios donde dio llantas y faltan reponer
+            hist:{ rows:[], ll:[], cargando:false, error:'', actualizado:'',
                    f:{ periodo:'hoy', patio:'', tipo:'', texto:'' } } };
 const nuevoMov = o => Object.assign({
   id:uid(), equipo_id:'', niv:'', tipo_mov:'entrada', fecha:new Date().toISOString(),
@@ -363,9 +396,10 @@ const nuevoMov = o => Object.assign({
 }, o||{});
 const fotosDe = id => S.fotos.filter(f=>f.movId===id);
 /* Solo cuenta lo que se registró con "Registrar movimiento"; el borrador abierto no es pendiente */
-const esBorrador = id => !!(S.borrador && S.borrador.id===id);
-const pendientes = () => S.movimientos.filter(m=>m.dirty).length
-                       + S.fotos.filter(f=>!f.ruta && !esBorrador(f.movId) && S.movimientos.some(m=>m.id===f.movId)).length;
+const esBorrador = id => !!((S.borrador && S.borrador.id===id) || (S.llBorrador && S.llBorrador.id===id));
+const esPadreFoto = id => S.movimientos.some(m=>m.id===id) || S.cambios.some(c=>c.id===id);
+const pendientes = () => S.movimientos.filter(m=>m.dirty).length + S.cambios.filter(c=>c.dirty).length
+                       + S.fotos.filter(f=>!f.ruta && !esBorrador(f.movId) && esPadreFoto(f.movId)).length;
 const equipoDe = id => S.equipos.find(e=>e.id===id);
 /* Un movimiento está completo cuando trae lo que exige "Registrar movimiento" */
 const completo = m => !!(m && m.equipo_id && (
@@ -396,6 +430,7 @@ async function conectar(){
   const { data: perfil } = await CORE.from('perfiles').select('nombre,puesto').eq('id', SESION.user.id).maybeSingle();
   S.yo = { id:SESION.user.id, nombre:(perfil&&perfil.nombre)||SESION.user.email, puesto:(perfil&&perfil.puesto)||'' };
   try{ const { data:nOp } = await CORE.rpc('nivel_modulo', { p_modulo:'operaciones' }); S.opNivel = nOp || null; }catch(e){ S.opNivel = null; }
+  try{ const { data:nMv } = await CORE.rpc('nivel_modulo', { p_modulo:'movimientos' }); S.movNivel = nMv || null; }catch(e){ S.movNivel = null; }
   $('#nombreUsuario').textContent = S.yo.nombre;
   $('#puestoUsuario').textContent = S.yo.puesto;
   return true;
@@ -422,6 +457,7 @@ async function bajarCatalogos(aviso){
     if(!eb){ S.bloqueos = Object.fromEntries((bl||[]).map(b=>[b.equipo_id, b])); await store.put('kv',{k:'bloqueos', v:S.bloqueos}); }
   }catch(e){}
   CAT.adicionales = (adic||[]).map(a=>({id:a.id, nombre:a.nombre}));
+  await bajarLlantasPend();
   try{
     const { data:ce, error:ec } = await CORE.rpc('catalogos_entrada');
     if(!ec && ce){
@@ -457,6 +493,25 @@ async function bajarCatalogos(aviso){
   if(aviso) nota(`${S.equipos.length} equipos y ${S.patios.length} patios en el dispositivo`, 5000);
 }
 
+/* Equipos que dieron llantas y siguen pendientes de reponer */
+async function bajarLlantasPend(){
+  if(!SB || !navigator.onLine) return;
+  try{
+    const { data, error } = await CORE.rpc('llantas_pendientes');
+    if(error) return;
+    const g = {}; (data||[]).forEach(r=>{ (g[r.equipo_id] = g[r.equipo_id] || []).push(r); });
+    S.llPend = g; await store.put('kv',{k:'llPend', v:g});
+  }catch(e){}
+}
+/* incluye los cambios de este dispositivo que aún no suben */
+function pendLlantas(equipoId){
+  const srv = (S.llPend||{})[equipoId] || [];
+  const loc = S.cambios.filter(c=>c.dirty && c.pendiente_reponer && c.equipo_da_id===equipoId && !srv.some(r=>r.cambio_id===c.id))
+              .map(c=>({cambio_id:c.id, equipo_id:c.equipo_da_id, cantidad:c.llantas.length, fecha:c.fecha,
+                        niv_recibe:(equipoDe(c.equipo_recibe_id)||{}).niv||'', patio:nombrePatio(c.patio_id), local:true}));
+  return srv.concat(loc);
+}
+
 /* --------------------------- Sincronización ------------------------- */
 const SYNC = {corriendo:false, ultimo:'', error:'', fallos:[]};
 let syncT=null;
@@ -466,6 +521,7 @@ async function sincronizar(){
   SYNC.corriendo=true; SYNC.error=''; SYNC.fallos=[]; pintar();
   try{
     await subirMovimientos();
+    await subirCambios();
     await subirFotos();
     await repararSubidos();
     SYNC.ultimo = stamp();
@@ -504,6 +560,29 @@ async function subirMovimientos(){
     aplicarLocal(m);
   }
 }
+async function subirCambios(){
+  let alguno = false;
+  for(const c of S.cambios.filter(x=>x.dirty)){
+    const { error } = await CORE.from('cambios_llantas').insert({
+      id:c.id, fecha:c.fecha, patio_id: c.patio_id ? Number(c.patio_id) : null,
+      equipo_da_id:c.equipo_da_id, equipo_recibe_id:c.equipo_recibe_id,
+      motivo:c.motivo||null, llantas:c.llantas, obs:c.obs||null,
+      pendiente_reponer:!!c.pendiente_reponer, gps_lat:c.gps_lat, gps_lng:c.gps_lng,
+      registrado_por:S.yo.id });
+    if(error && String(error.code)!=='23505'){
+      if((error.message||'').includes('Failed to fetch')) throw error;
+      SYNC.fallos.push(`Llantas ${(equipoDe(c.equipo_recibe_id)||{}).niv||''}: ${error.message}`); continue;
+    }
+    c.dirty=false; alguno=true; await guardarCambiosLocal();
+  }
+  if(alguno) await bajarLlantasPend();
+}
+async function guardarCambiosLocal(){
+  // se guardan solo los últimos 200 ya subidos, más todo lo pendiente
+  const sub = S.cambios.filter(c=>!c.dirty).slice(0,200);
+  S.cambios = S.cambios.filter(c=>c.dirty).concat(sub).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+  await store.put('kv',{k:'cambiosLlantas', v:S.cambios});
+}
 /* Versiones anteriores subían el movimiento antes de "Registrar" y llegaba vacío al servidor.
    Si este dispositivo conserva los datos reales, se mandan una vez para completarlo. */
 async function repararSubidos(){
@@ -518,13 +597,15 @@ async function repararSubidos(){
 }
 async function subirFotos(){
   for(const f of S.fotos.filter(x=>!x.ruta)){
-    const padre = S.movimientos.find(m=>m.id===f.movId);
+    const cam = S.cambios.find(c=>c.id===f.movId);
+    const padre = S.movimientos.find(m=>m.id===f.movId)
+               || (cam ? {id:cam.id, equipo_id:cam.equipo_recibe_id, patio_id:cam.patio_id, dirty:cam.dirty} : null);
     if(!padre) continue;                            // foto de un movimiento aún no registrado: no se sube
     if(padre.dirty) continue;                       // primero sube su movimiento
     const rec = await store.get('fotos', f.id);
     if(!rec || !rec.blob) continue;
     const eq = equipoDe(padre.equipo_id);
-    const ruta = `${(eq&&eq.niv)||'SIN_NIV'}/movimientos/${padre.id}/${f.id}.jpg`;
+    const ruta = `${(eq&&eq.niv)||'SIN_NIV'}/${cam?'llantas':'movimientos'}/${padre.id}/${f.id}.jpg`;
     const { error } = await CORE.storage.from(BUCKET).upload(ruta, rec.blob, {contentType:'image/jpeg', upsert:true});
     if(error){
       if((error.message||'').includes('Failed to fetch')) throw error;
@@ -628,9 +709,14 @@ async function cargarHistorial(){
   if(!navigator.onLine){ H.error='Sin señal: se muestra lo último descargado y lo de este dispositivo.'; if(S.tab==='historial') vistaHistorial(); return; }
   H.cargando=true; H.error=''; if(S.tab==='historial') vistaHistorial();
   try{
-    H.rows = await pedirHistorial(H.f);
+    const fMov = Object.assign({}, H.f, H.f.tipo==='llantas' ? {tipo:'__ninguno__'} : {});
+    const [rows, ll] = await Promise.all([
+      H.f.tipo==='llantas' ? Promise.resolve([]) : pedirHistorial(fMov),
+      (!H.f.tipo || H.f.tipo==='llantas') ? pedirLlantas(H.f).catch(()=>[]) : Promise.resolve([])
+    ]);
+    H.rows = rows; H.ll = ll;
     H.actualizado = stamp();
-    await store.put('kv',{k:'hist', v:{f:H.f, rows:H.rows, actualizado:H.actualizado}});
+    await store.put('kv',{k:'hist', v:{f:H.f, rows:H.rows, ll:H.ll, actualizado:H.actualizado}});
   }catch(e){
     H.error = (e && e.message || '').includes('Failed to fetch') ? 'Se cortó la conexión.' : ('No se pudo cargar el historial: '+((e&&e.message)||''));
   }
@@ -687,7 +773,10 @@ function vistaCapturar(){
     <div class="big" style="grid-template-columns:1fr">
       <button class="tra" onclick="nuevoMovimiento('traspaso')" ${listo?'':'disabled'}>
         <svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Traspaso a otro patio</button>
+      <button class="lla" onclick="nuevoCambio()" ${listo?'':'disabled'}>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5v5.5M12 15v5.5M3.5 12H9M15 12h5.5"/></svg>Cambio de llantas</button>
     </div>
+    ${bannerPendLlantas()}
     <h2 class="sec">Últimos movimientos de hoy${S.patioId?' · '+esc(nombrePatio(S.patioId)):''}</h2>
     ${hoyDelPatio().slice(0,6).map(itemHist).join('') || '<div class="vacio">Hoy no hay movimientos registrados en este patio.</div>'}
     ${S.patioId?`<button class="btn claro ancho" onclick="irHistorial()">Ver historial completo</button>`:''}
@@ -730,7 +819,9 @@ function irHistorial(){
 }
 function vistaHistorial(){
   const H = S.hist, f = H.f;
-  const filas = mezclar(H.rows, f);
+  const filas = (f.tipo==='llantas' ? [] : mezclar(H.rows, f))
+                .concat(['','llantas'].includes(f.tipo) ? llantasHist(f) : [])
+                .sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   const per = [['hoy','Hoy'],['ayer','Ayer'],['7','7 días'],['30','30 días'],['todo','Todo']];
   const c = t => filas.filter(r=>r.tipo_mov===t).length;
   const activo = document.activeElement && document.activeElement.id==='hTexto';
@@ -746,16 +837,17 @@ function vistaHistorial(){
         <option value="entrada" ${f.tipo==='entrada'?'selected':''}>Entradas</option>
         <option value="salida" ${f.tipo==='salida'?'selected':''}>Salidas</option>
         <option value="traspaso" ${f.tipo==='traspaso'?'selected':''}>Traspasos</option>
+        <option value="llantas" ${f.tipo==='llantas'?'selected':''}>Cambios de llantas</option>
       </select>
       <div class="buscador full"><input id="hTexto" placeholder="NIV, placas, cliente, operador o quién registró" value="${esc(f.texto)}" oninput="filtroHist('texto',this.value)"></div>
     </div>
     ${H.error?`<div class="banner b-warn">${esc(H.error)}</div>`:''}
     <div class="row" style="margin:4px 0 10px">
-      <span class="hint" style="margin:0">${filas.length} movimientos · ${c('entrada')} entradas · ${c('salida')} salidas · ${c('traspaso')} traspasos</span>
+      <span class="hint" style="margin:0">${filas.length} registros · ${c('entrada')} entradas · ${c('salida')} salidas · ${c('traspaso')} traspasos · ${c('llantas')} cambios de llantas</span>
       <span class="sp"></span>
       <button class="btn chico claro" onclick="cargarHistorial()" ${H.cargando?'disabled':''}>${H.cargando?'Cargando…':'Actualizar'}</button>
     </div>
-    ${filas.length ? filas.map(itemHist).join('') : `<div class="vacio">${H.cargando?'Cargando…':'Sin movimientos con estos filtros.'}</div>`}
+    ${filas.length ? filas.map(r=>r.tipo_mov==='llantas'?itemLl(r):itemHist(r)).join('') : `<div class="vacio">${H.cargando?'Cargando…':'Sin movimientos con estos filtros.'}</div>`}
     ${H.rows.length>=300?'<p class="hint">Se muestran los 300 más recientes; usa los filtros para acotar.</p>':''}
     ${H.actualizado?`<p class="hint">Actualizado: ${esc(H.actualizado)}</p>`:''}
     <div style="height:20px"></div>`;
@@ -931,7 +1023,7 @@ function pintarMov(){
           <div class="hint">${ubic(e) ? 'El sistema lo tiene en <b>'+esc(nombrePatio(ubic(e)))+'</b>'
             : 'Sin patio físico · '+esc(e.estatus||'')}${e.cliente?' · '+esc(e.cliente):''}</div>
         </div><button class="btn claro chico" onclick="quitarEquipo()">Cambiar</button></div>
-        ${avisoUbicacion(m,e)}${avisoBloqueo(m,e)}`
+        ${avisoUbicacion(m,e)}${avisoBloqueo(m,e)}${avisoLlantas(m,e)}`
       : `<label><span class="lbl">NIV o placas</span>
            <input class="mono" id="mNiv" maxlength="24" autocapitalize="characters" placeholder="Escribe al menos 3 caracteres" oninput="buscarEquipo(this.value)"></label>
          <div id="resNiv"></div>`}
@@ -1217,6 +1309,7 @@ async function recibirImagenes(ev){
       S.fotos.push({id:rec.id, movId:rec.movId, angulo:rec.angulo, thumb, ruta:'', ts:rec.ts});
     }catch(e){ nota('No se pudo procesar una imagen'); }
   }
+  if(S.llBorrador) refrescarFotosLl();
   const m = movActual();
   if(m){
     const c=$('#movBody .angles'); if(c) c.innerHTML=CAT.angulos.map(a=>botonAngulo(m.id,a)).join('');
@@ -1233,6 +1326,7 @@ function pintarThumbs(movId){
 }
 async function borrarFoto(id){
   await store.del('fotos', id); S.fotos = S.fotos.filter(f=>f.id!==id);
+  if(S.llBorrador) refrescarFotosLl();
   const m=movActual(); if(m){ $('#thumbsMov').innerHTML=pintarThumbs(m.id);
     $('#movBody .angles').innerHTML=CAT.angulos.map(a=>botonAngulo(m.id,a)).join('');
     if(m.adicionales.some(esGPS) && $('#listaAdic')) $('#listaAdic').innerHTML=pintarAdicionales(m); }
@@ -1346,6 +1440,9 @@ async function guardarMov(){
       if(!m.destino_nombre) m.destino_nombre = nombrePatio(m.patio_destino_id);
     } else { m.destino_tipo=dv; m.patio_destino_id=''; }
     if(!m.destino_nombre){ nota('Captura a quién se entrega'); return; }
+    const pl = pendLlantas(m.equipo_id);
+    if(pl.length && m.destino_tipo!=='Taller'
+       && !(await preguntar(`Este equipo dio ${pl.reduce((a,r)=>a+(+r.cantidad||0),0)} llanta(s) a otra unidad y no se han marcado como repuestas.\n\n¿Ya trae llantas en condiciones para rodar?`, 'Sí, registrar salida'))) return;
     const bl = (S.bloqueos||{})[m.equipo_id];
     if(bl && m.destino_tipo!=='Taller'){
       if(SB && navigator.onLine){ try{ await bajarCatalogos(false); }catch(e){} }
@@ -1383,12 +1480,309 @@ async function guardarMov(){
   }
 }
 
+/* ===================== CAMBIO DE LLANTAS ============================
+   Una unidad DA llantas a otra que las RECIBE. Se captura cada llanta
+   (posición, marca, medida, serie/DOT, profundidad) y qué pasa con la
+   llanta que se le quita a la unidad que recibe. La que da queda
+   "pendiente de reponer" hasta que alguien marca que ya se le repusieron.
+   Se guarda en core.cambios_llantas (cola local si no hay señal).
+   ===================================================================== */
+const nuevaLlanta = () => ({ posicion_da:'', posicion_recibe:'', marca:'', medida:'', serie:'', dot:'', profundidad_mm:'',
+                             condicion:'Buena', retirada:{ destino:'DONANTE', marca:'', medida:'', serie:'', condicion:'Mala' } });
+function nuevoCambio(){
+  if(!S.patioId){ S.tab='sesion'; pintar(); nota('Primero elige el patio en el que estás'); return; }
+  if(S.llBorrador) descartarCambio();
+  S.llBorrador = { id:uid(), fecha:new Date().toISOString(), patio_id:S.patioId, equipo_da_id:'', equipo_recibe_id:'',
+                   motivo:'', llantas:[nuevaLlanta()], obs:'', pendiente_reponer:true, gps_lat:null, gps_lng:null, dirty:true };
+  pintarCambio(); $('#sheetLl').classList.add('open'); document.body.style.overflow='hidden';
+}
+async function descartarCambio(){
+  const b = S.llBorrador; if(!b) return;
+  const suyas = S.fotos.filter(f=>f.movId===b.id);
+  S.fotos = S.fotos.filter(f=>f.movId!==b.id); S.llBorrador = null;
+  for(const f of suyas){ try{ await store.del('fotos', f.id); }catch(e){} }
+}
+async function cerrarCambio(){
+  const c = S.llBorrador;
+  if(c && (c.equipo_da_id || c.equipo_recibe_id || fotosDe(c.id).length)){
+    if(!(await preguntar('Este cambio de llantas no se ha registrado.\nSi sales ahora se descarta junto con sus fotos.','Descartar'))) return;
+  }
+  await descartarCambio();
+  $('#sheetLl').classList.remove('open'); document.body.style.overflow=''; pintar();
+}
+function leerCambio(){
+  const c = S.llBorrador; if(!c) return;
+  const v = id => ($('#'+id)||{}).value;
+  if($('#llFecha') && v('llFecha')) c.fecha = new Date(v('llFecha')).toISOString();
+  if($('#llMotivo')) c.motivo = v('llMotivo');
+  if($('#llObs')) c.obs = v('llObs').trim();
+  if($('#llPend')) c.pendiente_reponer = $('#llPend').checked;
+}
+function cajaEquipo(rol){
+  const c = S.llBorrador, id = rol==='da' ? c.equipo_da_id : c.equipo_recibe_id, e = equipoDe(id);
+  const tit = rol==='da' ? 'Unidad que DA las llantas' : 'Unidad que RECIBE las llantas';
+  if(e) return `<div class="eq-pick"><div class="row"><div style="flex:1">
+      <div class="rol">${tit}</div>
+      <div class="mono" style="font-size:15.5px;font-weight:700">${esc(e.niv)}</div>
+      <div class="hint">${esc([e.tipo,e.marca,e.anio,e.placa].filter(Boolean).join(' · '))}</div>
+      <div class="hint">${ubic(e)?'En '+esc(nombrePatio(ubic(e))):esc(e.estatus||'fuera de patio')}${e.cliente?' · '+esc(e.cliente):''}</div>
+    </div><button class="btn claro chico" onclick="quitarEqLl('${rol}')">Cambiar</button></div>
+    ${rol==='recibe' && pendLlantas(e.id).length ? `<div class="hint" style="color:#b45309">Esta unidad también tiene llantas pendientes de reponer.</div>`:''}</div>`;
+  return `<div class="eq-pick"><div class="rol">${tit}</div>
+    <input class="mono" id="llNiv_${rol}" maxlength="24" autocapitalize="characters" placeholder="NIV o placas (mín. 3 caracteres)" oninput="buscarEqLl('${rol}',this.value)">
+    <div id="llRes_${rol}"></div></div>`;
+}
+function buscarEqLl(rol, v){
+  const q = norm(v), cont = $('#llRes_'+rol); if(!cont) return;
+  if(q.length<3){ cont.innerHTML=''; return; }
+  const otro = rol==='da' ? S.llBorrador.equipo_recibe_id : S.llBorrador.equipo_da_id;
+  const res = S.equipos.filter(e=>e.id!==otro && (norm(e.niv).includes(q)||norm(e.placa).includes(q))).slice(0,6);
+  cont.innerHTML = res.length ? res.map(e=>`
+      <button class="item ${ubic(e)?'entrada':'salida'}" style="margin-top:6px" onclick="elegirEqLl('${rol}','${e.id}')">
+        <div class="niv">${esc(e.niv)}</div>
+        <div class="meta">${esc([e.tipo,e.marca,ubic(e)?nombrePatio(ubic(e)):e.estatus].filter(Boolean).join(' · '))}</div>
+      </button>`).join('') : `<div class="hint">Ese NIV no está en el padrón descargado.</div>`;
+}
+function elegirEqLl(rol,id){ leerCambio(); S.llBorrador[rol==='da'?'equipo_da_id':'equipo_recibe_id']=id; pintarCambio(); }
+function quitarEqLl(rol){ leerCambio(); S.llBorrador[rol==='da'?'equipo_da_id':'equipo_recibe_id']=''; pintarCambio(); }
+function filaLlanta(l,i){
+  const sel = (k,arr,val) => `<select onchange="setLl(${i},'${k}',this.value)"><option value="">— Seleccionar —</option>${opciones(arr,val)}</select>`;
+  const r = l.retirada || {};
+  return `<div class="ll-row">
+    <div class="row"><b style="font-size:14px">Llanta ${i+1}</b><span class="sp"></span>
+      ${S.llBorrador.llantas.length>1?`<button class="btn claro chico" onclick="quitarLlanta(${i})">✕</button>`:''}</div>
+    <div class="grid2">
+      <label><span class="lbl">Posición en la que DA</span>${sel('posicion_da',CAT.posicionesLlanta,l.posicion_da)}</label>
+      <label><span class="lbl">Posición en la que RECIBE</span>${sel('posicion_recibe',CAT.posicionesLlanta,l.posicion_recibe)}</label>
+      <label><span class="lbl">Marca</span><input value="${esc(l.marca)}" onchange="setLl(${i},'marca',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">Medida</span><input value="${esc(l.medida)}" placeholder="Ej. 11R22.5" onchange="setLl(${i},'medida',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">Número de serie</span><input class="mono" value="${esc(l.serie)}" onchange="setLl(${i},'serie',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">DOT (semana/año)</span><input class="mono" value="${esc(l.dot)}" placeholder="Ej. 2324" onchange="setLl(${i},'dot',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">Profundidad de piso (mm)</span><input inputmode="decimal" value="${esc(l.profundidad_mm)}" onchange="setLl(${i},'profundidad_mm',this.value)"></label>
+      <label><span class="lbl">Condición</span>${sel('condicion',CAT.condicionLlanta,l.condicion)}</label>
+    </div>
+    <div class="sub">Llanta que se le quitó a la unidad que recibe</div>
+    <label><span class="lbl">¿Qué pasa con ella?</span>
+      <select onchange="setRet(${i},'destino',this.value)">${CAT.destinoRetirada.map(o=>`<option value="${o.v}" ${r.destino===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select></label>
+    <div class="grid2">
+      <label><span class="lbl">Marca</span><input value="${esc(r.marca||'')}" onchange="setRet(${i},'marca',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">Número de serie o DOT</span><input class="mono" value="${esc(r.serie||'')}" onchange="setRet(${i},'serie',this.value)" autocapitalize="characters"></label>
+      <label><span class="lbl">Condición</span><select onchange="setRet(${i},'condicion',this.value)">${opciones(CAT.condicionLlanta,r.condicion)}</select></label>
+    </div>
+  </div>`;
+}
+function setLl(i,k,v){ const l=S.llBorrador.llantas[i]; if(l) l[k] = ['marca','medida','serie','dot'].includes(k) ? String(v||'').trim().toUpperCase() : v; }
+function setRet(i,k,v){ const l=S.llBorrador.llantas[i]; if(!l) return; l.retirada = l.retirada||{}; l.retirada[k] = ['marca','serie'].includes(k) ? String(v||'').trim().toUpperCase() : v; }
+function agregarLlanta(){ leerCambio(); S.llBorrador.llantas.push(nuevaLlanta()); pintarCambio(); }
+function quitarLlanta(i){ leerCambio(); S.llBorrador.llantas.splice(i,1); pintarCambio(); }
+function botonAnguloLl(id,a){ return botonAngulo(id,a); }
+function refrescarFotosLl(){
+  const c = S.llBorrador; if(!c) return;
+  const a=$('#llAngles'); if(a) a.innerHTML = CAT.angulosLlanta.map(x=>botonAnguloLl(c.id,x)).join('');
+  const t=$('#thumbsLl'); if(t) t.innerHTML = pintarThumbs(c.id);
+}
+function pintarCambio(){
+  const c = S.llBorrador; if(!c) return;
+  const listo = c.equipo_da_id && c.equipo_recibe_id;
+  $('#llBody').innerHTML = `
+    <div class="banner b-info">Registra aquí cuando se pasan llantas de una unidad a otra. Queda en el historial de las dos unidades y en Inventario.</div>
+    <h2 class="sec">Unidades</h2>
+    <div class="card">${cajaEquipo('da')}${cajaEquipo('recibe')}</div>
+    ${listo ? `
+    <h2 class="sec">Cambio</h2>
+    <div class="card">
+      <div class="grid2">
+        <label><span class="lbl">Patio (el de tu sesión)</span><input value="${esc(nombrePatio(S.patioId))}" readonly style="background:var(--bg2,#eef1f5);font-weight:600"></label>
+        <label><span class="lbl">Fecha y hora</span><input type="datetime-local" id="llFecha" value="${esc(paraInput(c.fecha))}" max="${esc(paraInput(new Date(Date.now()+15*60*1000).toISOString()))}"></label>
+      </div>
+      <label><span class="lbl">Motivo</span><select id="llMotivo"><option value="">— Seleccionar —</option>${opciones(CAT.motivosLlanta,c.motivo)}</select></label>
+    </div>
+    <h2 class="sec">Llantas que se pasan (${c.llantas.length})</h2>
+    ${c.llantas.map(filaLlanta).join('')}
+    <button class="btn claro ancho" onclick="agregarLlanta()">+ Agregar otra llanta</button>
+    <h2 class="sec">Unidad que dio las llantas</h2>
+    <div class="card">
+      <label class="row" style="gap:10px;align-items:flex-start;margin-top:0"><input type="checkbox" id="llPend" ${c.pendiente_reponer?'checked':''} style="width:auto;margin-top:3px">
+        <span>Queda <b>pendiente de reponer llantas</b>. Se avisará en su salida, en Inventario y en Operaciones hasta que se marque como repuesta.</span></label>
+    </div>
+    <h2 class="sec">Fotografías</h2>
+    <div class="card">
+      <div class="angles" id="llAngles">${CAT.angulosLlanta.map(a=>botonAnguloLl(c.id,a)).join('')}</div>
+      <div class="thumbs" id="thumbsLl">${pintarThumbs(c.id)}</div>
+      <div class="row" style="margin-top:10px">
+        <select id="angGalLl" style="flex:1">${opciones(CAT.angulosLlanta,'Llantas')}</select>
+        <button class="btn claro chico" onclick="pedirGaleria('${c.id}','angGalLl')">Desde galería</button>
+      </div>
+    </div>
+    <h2 class="sec">Observaciones</h2>
+    <div class="card"><textarea id="llObs" placeholder="Detalles a reportar…">${esc(c.obs)}</textarea></div>` : ''}
+    <div style="height:24px"></div>`;
+}
+async function guardarCambio(){
+  const c = S.llBorrador; if(!c) return;
+  leerCambio();
+  if(!c.equipo_da_id || !c.equipo_recibe_id){ nota('Elige la unidad que da y la que recibe'); return; }
+  if(c.equipo_da_id===c.equipo_recibe_id){ nota('Deben ser dos unidades distintas'); return; }
+  c.patio_id = S.patioId; if(!c.patio_id){ nota('Falta el patio: elígelo en Sesión'); return; }
+  const f = new Date(c.fecha);
+  if(isNaN(f.getTime()) || f.getTime() > Date.now()+15*60*1000){ nota('Revisa la fecha: no puede ser futura'); return; }
+  if(!c.motivo){ nota('Elige el motivo del cambio'); return; }
+  if(!c.llantas.length){ nota('Agrega al menos una llanta'); return; }
+  for(let i=0;i<c.llantas.length;i++){
+    const l = c.llantas[i];
+    if(!l.posicion_da || !l.posicion_recibe){ nota(`Llanta ${i+1}: indica la posición en las dos unidades`); return; }
+    if(!l.marca || !l.medida){ nota(`Llanta ${i+1}: captura marca y medida`); return; }
+    if(!l.serie && !l.dot){ nota(`Llanta ${i+1}: captura el número de serie o el DOT`); return; }
+    l.profundidad_mm = l.profundidad_mm==='' ? null : (isNaN(parseFloat(l.profundidad_mm)) ? null : parseFloat(l.profundidad_mm));
+  }
+  c.dirty = true;
+  S.cambios.unshift(c); S.llBorrador = null;
+  await guardarCambiosLocal();
+  $('#sheetLl').classList.remove('open'); document.body.style.overflow='';
+  pintar(); nota('Cambio de llantas registrado'); pedirSync();
+}
+/* --------------------- historial y detalle --------------------- */
+async function pedirLlantas(f, limite=300){
+  const r = rangoPeriodo(f.periodo);
+  const { data, error } = await CORE.rpc('historial_llantas', {
+    p_desde:r.desde, p_patio:f.patio?Number(f.patio):null, p_texto:(f.texto||'').trim()||null, p_equipo:null, p_limite:limite });
+  if(error) throw error;
+  return (data||[]).filter(x=>!r.hasta || x.fecha < r.hasta);
+}
+function filaLlLocal(c){
+  const d = equipoDe(c.equipo_da_id)||{}, rc = equipoDe(c.equipo_recibe_id)||{};
+  return { id:c.id, fecha:c.fecha, patio_id:Number(c.patio_id)||null, patio:nombrePatio(c.patio_id),
+    equipo_da_id:c.equipo_da_id, niv_da:d.niv||'', tipo_da:d.tipo||'', equipo_recibe_id:c.equipo_recibe_id, niv_recibe:rc.niv||'', tipo_recibe:rc.tipo||'',
+    motivo:c.motivo, llantas:c.llantas, cantidad:c.llantas.length, obs:c.obs, pendiente:!!c.pendiente_reponer,
+    registrado_nombre:(S.yo&&S.yo.nombre)||'Este dispositivo', fotos:fotosDe(c.id).length, _local:true, _dirty:!!c.dirty };
+}
+function llantasHist(f){
+  const rango = rangoPeriodo(f.periodo);
+  const srv = S.hist.ll || [];
+  const ids = new Set(srv.map(r=>r.id));
+  const q = norm(f.texto);
+  const loc = S.cambios.filter(c=>!ids.has(c.id)).map(filaLlLocal).filter(r=>{
+    if(rango.desde && r.fecha < rango.desde) return false;
+    if(rango.hasta && r.fecha >= rango.hasta) return false;
+    if(f.patio && String(r.patio_id)!==String(f.patio)) return false;
+    if(q && ![r.niv_da,r.niv_recibe].some(x=>norm(x).includes(q))) return false;
+    return true; });
+  return srv.concat(loc).map(r=>Object.assign({tipo_mov:'llantas'}, r));
+}
+function itemLl(r){
+  return `<button class="item llantas" onclick="verCambio('${r.id}')">
+    <div class="niv">${esc(r.niv_da||'')} → ${esc(r.niv_recibe||'')}</div>
+    <div class="meta">${esc([r.patio||nombrePatio(r.patio_id), `${r.cantidad||0} llanta(s)`, r.motivo].filter(Boolean).join(' · '))}</div>
+    <div class="foot"><span class="tag t-lla">Llantas</span>
+      ${r.pendiente?'<span class="tag t-pend">Falta reponer</span>':''}
+      ${r._dirty?'<span class="tag t-pend">Sin subir</span>':''}
+      <span class="quien">Registró <b>${esc(r.registrado_nombre||'—')}</b></span>
+      <span class="sp"></span>
+      <span class="count">${esc(fCorta(r.fecha))} · ${r.fotos||0} fotos</span></div></button>`;
+}
+const DEST_RET = v => ((CAT.destinoRetirada.find(o=>o.v===v)||{}).t) || v || '';
+function tablaLlantas(ll){
+  return (ll||[]).map((l,i)=>{
+    const r = l.retirada||{};
+    return `<div class="ll-row"><b>Llanta ${i+1}</b>
+      <table class="mini" style="margin-top:4px">
+        <tr><td>Posición</td><td style="font-family:var(--sans)">${esc(l.posicion_da||'—')} → ${esc(l.posicion_recibe||'—')}</td></tr>
+        <tr><td>Marca / medida</td><td style="font-family:var(--sans)">${esc([l.marca,l.medida].filter(Boolean).join(' · ')||'—')}</td></tr>
+        ${l.serie?`<tr><td>Serie</td><td>${esc(l.serie)}</td></tr>`:''}
+        ${l.dot?`<tr><td>DOT</td><td>${esc(l.dot)}</td></tr>`:''}
+        ${l.profundidad_mm!=null&&l.profundidad_mm!==''?`<tr><td>Profundidad</td><td>${esc(l.profundidad_mm)} mm</td></tr>`:''}
+        ${l.condicion?`<tr><td>Condición</td><td style="font-family:var(--sans)">${esc(l.condicion)}</td></tr>`:''}
+        <tr><td>La que se quitó</td><td style="font-family:var(--sans)">${esc(DEST_RET(r.destino))}${[r.marca,r.serie,r.condicion].filter(Boolean).length?' · '+esc([r.marca,r.serie,r.condicion].filter(Boolean).join(' · ')):''}</td></tr>
+      </table></div>`;
+  }).join('');
+}
+async function verCambio(id){
+  const r = llantasHist({periodo:'todo',patio:'',tipo:'',texto:''}).find(x=>x.id===id)
+         || (S._llUnidad||[]).find(x=>x.id===id);
+  if(!r) return;
+  const fila = (k,v) => v ? `<tr><td>${k}</td><td style="font-family:var(--sans);font-weight:600">${esc(v)}</td></tr>` : '';
+  const puede = ['escritura','admin'].includes(S.movNivel) || ['escritura','admin'].includes(S.opNivel);
+  $('#detalleBody').innerHTML = `
+    <h2 class="sec">Cambio de llantas</h2>
+    <div class="card">
+      <table class="mini">
+        ${fila('Dio', [r.niv_da, r.tipo_da].filter(Boolean).join(' · '))}
+        ${fila('Recibió', [r.niv_recibe, r.tipo_recibe].filter(Boolean).join(' · '))}
+        ${fila('Fecha', fCorta(r.fecha))}
+        ${fila('Patio', r.patio || nombrePatio(r.patio_id))}
+        ${fila('Motivo', r.motivo)}
+        ${fila('Registró', r.registrado_nombre)}
+        ${fila('Observaciones', r.obs)}
+        ${r.pendiente ? fila('Unidad que dio', 'Pendiente de reponer llantas') : ''}
+        ${r.repuesto_en ? fila('Repuestas', fCorta(r.repuesto_en)+(r.repuesto_nombre?' · '+r.repuesto_nombre:'')+(r.repuesto_nota?' · '+r.repuesto_nota:'')) : ''}
+        ${r._dirty?fila('Estado','Sin subir (solo en este dispositivo)'):''}
+      </table>
+      ${r.pendiente && !r._dirty && puede ? `<button class="btn ancho" style="margin-top:12px" onclick="reponerLlantas('${r.id}')">Marcar llantas repuestas en ${esc(r.niv_da||'')}</button>`:''}
+    </div>
+    <h2 class="sec">Llantas</h2>
+    ${tablaLlantas(r.llantas)}
+    <h2 class="sec">Fotos</h2>
+    <div class="card" id="detFotos"><div class="cargando">Cargando fotos…</div></div>
+    <div style="height:24px"></div>`;
+  $('#sheetDetalle').classList.add('open'); document.body.style.overflow='hidden';
+  const locales = fotosDe(r.id).filter(f=>f.thumb).map(f=>({src:f.thumb, angulo:f.angulo, local:f.id}));
+  let remotas = [];
+  if(SB && navigator.onLine && !r._dirty){
+    try{
+      const { data } = await CORE.rpc('fotos_movimiento', { p_mov:r.id });
+      const sin = (data||[]).filter(f=>!locales.some(l=>l.local===f.id));
+      if(sin.length){
+        const { data:urls } = await CORE.storage.from(BUCKET).createSignedUrls(sin.map(f=>f.ruta_storage), 3600);
+        remotas = sin.map((f,i)=>({src:(urls&&urls[i]&&urls[i].signedUrl)||'', angulo:f.angulo})).filter(x=>x.src);
+      }
+    }catch(e){}
+  }
+  const todas = locales.concat(remotas), box = $('#detFotos'); if(!box) return;
+  box.innerHTML = todas.length
+    ? `<div class="galeria">${todas.map(x=>`<figure><img loading="lazy" src="${esc(x.src)}" onclick="window.open(this.src,'_blank')"><figcaption>${esc(x.angulo||'')}</figcaption></figure>`).join('')}</div>`
+    : `<p class="vacio">${navigator.onLine?'Sin fotos.':'Sin señal: las fotos se ven al recuperar conexión.'}</p>`;
+}
+async function reponerLlantas(id){
+  if(!SB || !navigator.onLine){ nota('Necesitas señal para marcar las llantas repuestas'); return; }
+  const nota_ = prompt('¿Con qué se repusieron? (opcional: marca, serie, de dónde salieron)') ;
+  if(nota_===null) return;
+  const { error } = await CORE.rpc('reponer_llantas', { p_cambio:id, p_nota:nota_ });
+  if(error){ nota('No se pudo marcar: '+error.message, 6000); return; }
+  nota('Llantas marcadas como repuestas');
+  await bajarLlantasPend();
+  S.hist.ll = (S.hist.ll||[]).map(x=>x.id===id ? Object.assign({}, x, {pendiente:false, repuesto_en:new Date().toISOString(), repuesto_nombre:S.yo.nombre, repuesto_nota:nota_}) : x);
+  S._llUnidad = (S._llUnidad||[]).map(x=>x.id===id ? Object.assign({}, x, {pendiente:false, repuesto_en:new Date().toISOString()}) : x);
+  cerrarDetalle(); pintar();
+}
+/* avisos */
+function avisoLlantas(m,e){
+  const pl = e ? pendLlantas(e.id) : [];
+  if(!pl.length) return '';
+  const n = pl.reduce((a,r)=>a+(+r.cantidad||0),0);
+  return `<div class="banner b-warn" style="margin-bottom:0"><b>Pendiente de reponer llantas.</b> Dio ${n} llanta(s) a ${esc(pl.map(r=>r.niv_recibe).filter(Boolean).join(', '))}${m.tipo_mov==='salida'?'. Revisa que traiga llantas en condiciones antes de que salga.':'.'}</div>`;
+}
+function bannerPendLlantas(){
+  const aqui = Object.values(S.llPend||{}).flat().filter(r=>!S.patioId || norm(r.patio)===norm(nombrePatio(S.patioId)));
+  if(!aqui.length) return '';
+  return `<div class="banner b-warn"><b>${aqui.length} unidad(es) de este patio pendientes de reponer llantas:</b><br>
+    ${aqui.slice(0,8).map(r=>`<a href="#" onclick="verUnidad('${r.equipo_id}');return false" class="mono">${esc(r.niv)}</a> (${r.cantidad})`).join(' · ')}${aqui.length>8?' …':''}</div>`;
+}
+
 /* ======================= HISTÓRICO POR EQUIPO ======================= */
 async function verUnidad(equipoId){
   const e = equipoDe(equipoId) || {};
   $('#unidadBody').innerHTML = '<div class="cargando">Cargando…</div>';
   $('#sheetUnidad').classList.add('open'); document.body.style.overflow='hidden';
   let movs = S.movimientos.filter(m=>m.equipo_id===equipoId);
+  let lls = S.cambios.filter(c=>c.equipo_da_id===equipoId || c.equipo_recibe_id===equipoId).map(filaLlLocal);
+  if(SB && navigator.onLine){
+    try{
+      const { data:ll } = await CORE.rpc('historial_llantas', { p_desde:null, p_patio:null, p_texto:null, p_equipo:equipoId, p_limite:100 });
+      const idsL = new Set((ll||[]).map(r=>r.id));
+      lls = (ll||[]).concat(lls.filter(r=>!idsL.has(r.id)));
+    }catch(e){}
+  }
+  S._llUnidad = lls;
   if(SB && navigator.onLine){
     try{
       const [{ data }, { data:quien }] = await Promise.all([
@@ -1413,8 +1807,11 @@ async function verUnidad(equipoId){
         <tr><td>Dónde está</td><td style="font-family:var(--sans)">${esc(ubic(e)?nombrePatio(ubic(e)):(e.estatus||'—'))}</td></tr>
         ${e.cliente?`<tr><td>Cliente</td><td style="font-family:var(--sans)">${esc(e.cliente)}</td></tr>`:''}
         <tr><td>Movimientos</td><td>${movs.length}</td></tr>
+        <tr><td>Cambios de llantas</td><td>${lls.length}</td></tr>
       </table>
+      ${avisoLlantas({tipo_mov:''}, e.id?e:{id:equipoId})}
     </div>
+    ${lls.length ? `<h2 class="sec">Cambios de llantas</h2>${lls.map(r=>itemLl(Object.assign({tipo_mov:'llantas'},r))).join('')}` : ''}
     <h2 class="sec">Histórico</h2>
     <div class="card">
       ${movs.length ? `<ul class="linea">${movs.map(m=>{
@@ -1445,7 +1842,9 @@ $$('nav.tabs button').forEach(b=>b.onclick=()=>{
   const ka = await store.get('kv','adicionales'); CAT.adicionales = (ka&&ka.v)||[];
   const kb = await store.get('kv','bloqueos');    S.bloqueos = (kb&&kb.v)||{};
   const kh = await store.get('kv','hoyEq');       if(kh&&kh.v&&kh.v.dia===hoy()) S.hoyEq = kh.v.rows||[];
-  const kH = await store.get('kv','hist');        if(kH&&kH.v){ S.hist.rows=kH.v.rows||[]; S.hist.f=Object.assign(S.hist.f, kH.v.f||{}); S.hist.actualizado=kH.v.actualizado||''; }
+  const kH = await store.get('kv','hist');        if(kH&&kH.v){ S.hist.rows=kH.v.rows||[]; S.hist.ll=kH.v.ll||[]; S.hist.f=Object.assign(S.hist.f, kH.v.f||{}); S.hist.actualizado=kH.v.actualizado||''; }
+  const kL = await store.get('kv','cambiosLlantas'); S.cambios = (kL&&kL.v)||[];
+  const kP = await store.get('kv','llPend');       S.llPend = (kP&&kP.v)||{};
   const kc = await store.get('kv','catEntrada');  if(kc&&kc.v){ CAT.quienInforma = kc.v.q||[]; CAT.motivosDev = kc.v.m||[]; }
   S.patios      = await store.all('patios');
   S.equipos     = await store.all('equipos');
@@ -1454,7 +1853,7 @@ $$('nav.tabs button').forEach(b=>b.onclick=()=>{
   // Lo que nunca se registró (versiones anteriores lo guardaban igual) sale del listado y del dispositivo
   for(const m of todosMov.filter(x=>!completo(x))){ try{ await store.del('movimientos', m.id); }catch(e){} }
   S.movimientos = todosMov.filter(completo).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
-  const vivos = new Set(S.movimientos.map(m=>m.id));
+  const vivos = new Set(S.movimientos.map(m=>m.id).concat(S.cambios.map(c=>c.id)));
   for(const f of todasFotos.filter(f=>!vivos.has(f.movId))){ try{ await store.del('fotos', f.id); }catch(e){} }
   S.fotos = todasFotos.filter(f=>vivos.has(f.movId))
                       .map(f=>({id:f.id, movId:f.movId, angulo:f.angulo, thumb:f.thumb, ruta:f.ruta||'', ts:f.ts}));
