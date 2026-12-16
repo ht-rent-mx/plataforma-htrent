@@ -329,6 +329,7 @@ body.prueba header .cinta{background:var(--amber)}
       </div>
       <p class="sub" style="margin-bottom:14px">Cómo llega cada equipo al patio. Si necesita trabajo, de aquí sale su orden.</p>
       <div id="porRevisar"></div>
+      <div id="llantasPend"></div>
       <h2 style="margin-top:6px">Revisiones registradas</h2>
       <div id="listaRevisiones"><p class="cargando">Cargando…</p></div>
     </section>
@@ -499,7 +500,7 @@ async function iniciar(){
   $('tabConfig').hidden = !S.config;
 
   await cargarCatalogos();
-  await Promise.all([cargarOrdenes(), cargarCotizaciones(), cargarAvisos(), cargarPorRevisar()]);
+  await Promise.all([cargarOrdenes(), cargarCotizaciones(), cargarAvisos(), cargarPorRevisar(), cargarLlantasPend()]);
   pintarTodo();
   escucharAvisos();
   setInterval(async () => { if(document.visibilityState === 'visible'){ await refrescar(); } }, 60000);
@@ -593,6 +594,30 @@ function pintarPorRevisar(){
     </div>`).join('')}</div>`;
   $('porRevisar').querySelectorAll('[data-revisar]').forEach(b => b.onclick = () => revisarEntrada(l[Number(b.dataset.revisar)]));
 }
+/* Unidades que dieron llantas a otra en patio (Entradas y Salidas → Cambio de llantas) y faltan reponer */
+async function cargarLlantasPend(){
+  if(S.prueba){ S.llPend = []; return; }
+  try{ const { data, error } = await core.rpc('llantas_pendientes'); S.llPend = error ? [] : (data || []); }
+  catch(e){ S.llPend = []; }
+}
+function pintarLlantasPend(){
+  const l = S.llPend || [];
+  $('llantasPend').innerHTML = !l.length ? '' : `<div class="bloque">
+    <h3>Llantas por reponer <span class="sub" style="display:inline">· unidades que dieron llantas a otra en patio</span></h3>
+    ${l.map((r, i) => `<div class="en-cola">
+      <div class="fila1"><span class="niv">${esc(r.niv)}</span><span class="sub">${r.cantidad} llanta(s) → ${esc(r.niv_recibe || '')}</span><span class="sp"></span><span class="sub">${fechaHora(r.fecha)}</span></div>
+      <div class="meta">${esc(r.patio || '')} · registró ${esc(r.registrado_nombre || '')}</div>
+      ${puedeEscribir() ? `<div class="acciones"><button class="btn chico" data-reponer="${i}">Marcar repuestas</button></div>` : ''}
+    </div>`).join('')}</div>`;
+  $('llantasPend').querySelectorAll('[data-reponer]').forEach(b => b.onclick = async () => {
+    const r = l[Number(b.dataset.reponer)];
+    const t = prompt(`¿Con qué se repusieron las llantas de ${r.niv}? (opcional)`);
+    if(t === null) return;
+    const { error } = await core.rpc('reponer_llantas', { p_cambio:r.cambio_id, p_nota:t });
+    if(error){ nota('No se pudo marcar: ' + error.message, 6000); return; }
+    nota('Llantas marcadas como repuestas'); await cargarLlantasPend(); pintarLlantasPend();
+  });
+}
 async function revisarEntrada(m){
   const { data:eq } = await core.from('equipos').select('id,niv,placa,patio_id,patio_fisico_id,estatus_operativo,estatus_asignacion,cliente_actual').eq('id', m.equipo_id).maybeSingle();
   nuevaRevision({ mov:m, equipo:eq });
@@ -603,7 +628,7 @@ async function cargarRevisiones(){
   S.revisiones = data || [];
 }
 async function refrescar(){
-  await Promise.all([cargarOrdenes(), cargarCotizaciones(), cargarAvisos(), cargarPorRevisar()]);
+  await Promise.all([cargarOrdenes(), cargarCotizaciones(), cargarAvisos(), cargarPorRevisar(), cargarLlantasPend()]);
   pintarTodo();
   if(S.ordenAbierta && $('panel').classList.contains('on') && $('panel').dataset.tipo === 'orden'){
     const enEdicion = $('panelCuerpo').querySelector('input:focus, textarea:focus, select:focus');
@@ -611,7 +636,7 @@ async function refrescar(){
   }
 }
 function pintarTodo(){
-  pintarOrdenes(); pintarTaller(); pintarAutorizar(); pintarAvisos(); pintarPorRevisar();
+  pintarOrdenes(); pintarTaller(); pintarAutorizar(); pintarAvisos(); pintarPorRevisar(); pintarLlantasPend();
   if(S.tab === 'revisiones') pintarRevisiones();
   if(S.tab === 'config') pintarConfig();
 }
