@@ -90,7 +90,8 @@
 .et.en_curso{background:var(--navy);color:#fff}
 .et.hecha{background:var(--lime-soft);color:var(--lime-ink);border:1px solid var(--lime)}
 .et.detenida{background:var(--red-soft);color:var(--red);border:1px solid var(--red)}
-.nueva-tarea{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 80px auto;gap:8px;margin-top:10px}
+.nueva-tarea{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 80px auto;gap:8px;margin-top:10px}
+.puesto-chip{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:3px;background:var(--navy);color:#fff;margin-right:4px}
 @media (max-width:640px){.tar{grid-template-columns:22px minmax(0,1fr)}.tar .ctl{grid-column:2;justify-content:flex-start}.nueva-tarea{grid-template-columns:1fr 1fr}}
 .colas{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .cola h3{display:flex;align-items:center;gap:8px}
@@ -361,6 +362,16 @@ body.prueba header .cinta{background:var(--amber)}
         <h3>Tipos de trabajo</h3>
         <div class="resultados" id="confTipos"></div>
       </div>
+      <div class="bloque">
+        <h3>Puestos del taller</h3>
+        <p class="sub" style="margin:-4px 0 8px">Mecánico, eléctrico, carrocero, soldador, pintor… Cada tarea del taller puede pedir un puesto y se asigna a quien lo tiene.</p>
+        <div class="resultados" id="confPuestos"></div>
+      </div>
+      <div class="bloque">
+        <h3>Personal del taller y sus puestos</h3>
+        <p class="sub" style="margin:-4px 0 8px">Marca qué puestos tiene cada persona. Para que alguien vea sus trabajos en el celular necesita usuario con el rol Mecánico / personal de taller (se da en Administración).</p>
+        <div class="resultados" id="confPersonalPuestos"></div>
+      </div>
     </section>
   </main>
 </div>
@@ -455,7 +466,7 @@ const PUNTO_TRABAJO = { llantas:'llantas', frenos:'frenos', luces:'electrica', e
 /* ============================ estado ============================ */
 const S = {
   yo:null, nivel:null, aut:null, config:false, admin:false,
-  patios:[], talleres:[], tipos:[], lineas:[], params:{}, personal:[],
+  patios:[], talleres:[], tipos:[], lineas:[], params:{}, personal:[], puestos:[],
   ordenes:[], cotPend:[], revisiones:[], avisos:[], tareas:{},
   tab:'ordenes', ordenAbierta:null, etapaFoto:'condicion', prueba:false
 };
@@ -526,13 +537,14 @@ async function iniciar(){
 }
 
 async function cargarCatalogos(){
-  const [pa, ta, ti, li, pr, pe] = await Promise.all([
+  const [pa, ta, ti, li, pr, pe, pu] = await Promise.all([
     core.from('patios').select('id,nombre,es_local').eq('activo', true).order('nombre'),
     db.from('talleres').select('*').order('nombre'),
     db.from('tipos_trabajo').select('*').order('orden'),
     db.from('lineas').select('*').order('patio_id').order('numero'),
     db.from('parametros').select('*'),
-    db.rpc('personal')
+    db.rpc('personal'),
+    db.from('puestos').select('*').order('orden')
   ]);
   if(ta.error){ nota('No se pudieron leer los catálogos: ' + errTxt(ta.error), 8000); }
   S.patios = pa.data || [];
@@ -541,6 +553,7 @@ async function cargarCatalogos(){
   S.lineas = li.data || [];
   S.params = Object.fromEntries((pr.data||[]).map(p => [p.clave, Number(p.valor)]));
   S.personal = pe.data || [];
+  S.puestos = pu.data || [];
 
   $('fPatio').innerHTML = '<option value="">Todos los patios</option>' + S.patios.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
   const conLineas = [...new Set(S.lineas.filter(l=>l.activo).map(l => l.patio_id))];
@@ -555,7 +568,7 @@ async function cargarOrdenes(){
   const { data, error } = await db.from('v_ordenes').select('*').eq('es_prueba', S.prueba).order('creado_en', { ascending:false }).limit(1000);
   if(error){ $('listaOrdenes').innerHTML = `<p class="vacio">No se pudieron leer las órdenes: ${esc(errTxt(error))}</p>`; return; }
   S.ordenes = data || [];
-  const ta = await db.from('v_tareas').select('id,orden_id,posicion,descripcion,estatus,nota,mecanico,mecanico_id,horas_estimadas,terminada_en')
+  const ta = await db.from('v_tareas').select('id,orden_id,posicion,descripcion,estatus,nota,mecanico,mecanico_id,horas_estimadas,terminada_en,puesto,puesto_nombre')
     .eq('es_prueba', S.prueba).not('estatus_orden', 'in', '(entregada,cancelada)').order('posicion');
   S.tareas = {};
   (ta.data || []).forEach(t => (S.tareas[t.orden_id] ||= []).push(t));
@@ -1142,24 +1155,37 @@ async function abrirOrden(id, silencioso = false){
 }
 
 /* ============================ TAREAS DEL TALLER ============================ */
-function opcionesPersonal(sel){
-  const orden = p => (p.roles || []).includes('mecanico') ? 0 : (p.roles || []).includes('taller') ? 1 : 2;
+const nombrePuesto = c => (S.puestos.find(x => x.clave === c) || {}).nombre || c;
+function opcionesPuesto(sel){
+  return '<option value="">Cualquier puesto</option>' + S.puestos.filter(p => p.activo || p.clave === sel)
+    .map(p => `<option value="${p.clave}" ${p.clave === sel ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('');
+}
+/* Con puesto elegido, primero aparece quien tiene ese puesto (2026-12-17: puestos del taller) */
+function opcionesPersonal(sel, puesto = null){
+  const tiene = p => puesto && (p.puestos || []).includes(puesto);
+  const orden = p => tiene(p) ? -1 : (p.puestos || []).length ? 0 : (p.roles || []).includes('mecanico') ? 0 : (p.roles || []).includes('taller') ? 1 : 2;
   const lista = [...S.personal].sort((a, b) => orden(a) - orden(b) || (a.nombre || '').localeCompare(b.nombre || ''));
-  return '<option value="">Sin asignar</option>' + lista.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nombre)}${(p.roles || []).includes('mecanico') ? '' : ' (' + ((p.roles || []).includes('taller') ? 'encargado' : 'oficina') + ')'}</option>`).join('');
+  const etiqueta = p => {
+    if((p.puestos || []).length) return ' · ' + p.puestos.map(nombrePuesto).join(', ');
+    if((p.roles || []).includes('mecanico')) return '';
+    return ' (' + ((p.roles || []).includes('taller') ? 'encargado' : 'oficina') + ')';
+  };
+  return '<option value="">Sin asignar</option>' + lista.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nombre)}${esc(etiqueta(p))}</option>`).join('');
 }
 function htmlTareas(ord){
   const tareas = S.tareas[ord.id] || [];
   const editable = puedeEscribir() && !['entregada','cancelada'].includes(ord.estatus);
   const a = resumenTareas(ord.id);
-  const sinMec = !S.personal.some(p => (p.roles || []).includes('mecanico'));
+  const sinMec = !S.personal.some(p => (p.roles || []).includes('mecanico') || (p.puestos || []).length);
   const filas = tareas.map((t, i) => `<div class="tar ${t.estatus}" data-tarea="${t.id}">
       <span class="pos">${t.posicion}</span>
       <div class="d"><b>${esc(t.descripcion)}</b>
-        <small><span class="et ${t.estatus}">${EST_TAREA[t.estatus]}</span> ${esc(t.mecanico || 'Sin asignar')}${t.horas_estimadas ? ' · ' + t.horas_estimadas + ' h' : ''}${t.terminada_en ? ' · hecha ' + hace(t.terminada_en) : ''}</small>
+        <small>${t.puesto ? `<span class="puesto-chip">${esc(t.puesto_nombre || nombrePuesto(t.puesto))}</span>` : ''}<span class="et ${t.estatus}">${EST_TAREA[t.estatus]}</span> ${esc(t.mecanico || 'Sin asignar')}${t.horas_estimadas ? ' · ' + t.horas_estimadas + ' h' : ''}${t.terminada_en ? ' · hecha ' + hace(t.terminada_en) : ''}</small>
         ${t.estatus === 'detenida' && t.nota ? `<small class="mal">Motivo: ${esc(t.nota)}</small>` : ''}
       </div>
       ${editable ? `<div class="ctl">
-        <select data-tmec="${t.id}" aria-label="Asignar">${opcionesPersonal(t.mecanico_id)}</select>
+        <select data-tpue="${t.id}" aria-label="Puesto">${opcionesPuesto(t.puesto)}</select>
+        <select data-tmec="${t.id}" aria-label="Asignar">${opcionesPersonal(t.mecanico_id, t.puesto)}</select>
         <select data-test="${t.id}" aria-label="Estatus">${Object.entries(EST_TAREA).map(([k, v]) => `<option value="${k}" ${k === t.estatus ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <button data-tsub="${t.id}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button>
         <button data-tbaj="${t.id}" ${i === tareas.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button>
@@ -1171,10 +1197,11 @@ function htmlTareas(ord){
   return `<div class="bloque">
     <h3>Tareas del taller ${a.total ? `<span class="sub" style="display:inline">· ${a.hechas} de ${a.total} hechas (${a.pct}%)</span>` : ''}</h3>
     <p class="sub" style="margin:-4px 0 8px">Los mecánicos las ven en su celular (Taller → Mis trabajos), sin montos ni datos del cliente, y marcan su avance.${ord.fecha_compromiso ? '' : ' <b>Pon la fecha compromiso</b> en "Editar datos" para que vean para cuándo se entrega.'}</p>
-    ${sinMec && editable ? '<p class="regla" style="margin:0 0 8px">Todavía no hay usuarios con el rol <b>&nbsp;Mecánico</b>. Dalo de alta en Administración para poder asignarles tareas.</p>' : ''}
+    ${sinMec && editable ? '<p class="regla" style="margin:0 0 8px">Todavía no hay personal de taller. Dales usuario con el rol <b>&nbsp;Mecánico</b> en Administración y marca sus puestos en Configuración para poder asignarles tareas.</p>' : ''}
     ${filas || '<p class="sub">Sin tareas todavía.</p>'}
     ${editable ? `<div class="nueva-tarea">
         <input id="tDesc" placeholder="Nueva tarea, ej. Cambiar balatas traseras">
+        <select id="tPuesto" aria-label="Puesto">${opcionesPuesto(null)}</select>
         <select id="tMec">${opcionesPersonal(null)}</select>
         <input id="tHoras" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Horas">
         <button class="btn chico navy" id="tAgregar">Agregar</button>
@@ -1198,10 +1225,11 @@ function enlazarTareas(ord){
       const d = $('tDesc').value.trim(); if(!d){ nota('Escribe la tarea'); $('tDesc').focus(); return; }
       $('tAgregar').disabled = true;
       await llamar('tarea_guardar', { p_id:null, p_orden:ord.id, p_descripcion:d, p_mecanico:$('tMec').value || null,
-        p_horas: $('tHoras').value ? Number($('tHoras').value) : null }, 'Tarea agregada');
+        p_horas: $('tHoras').value ? Number($('tHoras').value) : null, p_puesto: $('tPuesto').value || null }, 'Tarea agregada');
       setTimeout(() => $('tDesc')?.focus(), 80);
     };
     $('tAgregar').onclick = agregar;
+    $('tPuesto').onchange = () => { const v = $('tMec').value; $('tMec').innerHTML = opcionesPersonal(v || null, $('tPuesto').value || null); };
     $('tDesc').onkeydown = e => { if(e.key === 'Enter') agregar(); };
   }
   if($('tDesdeTrabajos')) $('tDesdeTrabajos').onclick = async () => {
@@ -1215,7 +1243,11 @@ function enlazarTareas(ord){
   };
   cuerpo.querySelectorAll('[data-tmec]').forEach(s => s.onchange = () => {
     const t = buscar(s.dataset.tmec); if(!t) return;
-    llamar('tarea_guardar', { p_id:t.id, p_orden:ord.id, p_descripcion:t.descripcion, p_mecanico:s.value || null, p_horas:t.horas_estimadas }, 'Asignada');
+    llamar('tarea_guardar', { p_id:t.id, p_orden:ord.id, p_descripcion:t.descripcion, p_mecanico:s.value || null, p_horas:t.horas_estimadas, p_puesto:t.puesto || null }, 'Asignada');
+  });
+  cuerpo.querySelectorAll('[data-tpue]').forEach(s => s.onchange = () => {
+    const t = buscar(s.dataset.tpue); if(!t) return;
+    llamar('tarea_guardar', { p_id:t.id, p_orden:ord.id, p_descripcion:t.descripcion, p_mecanico:t.mecanico_id || null, p_horas:t.horas_estimadas, p_puesto:s.value || null }, 'Puesto actualizado');
   });
   cuerpo.querySelectorAll('[data-test]').forEach(s => s.onchange = async () => {
     let n = null;
@@ -1814,6 +1846,18 @@ function pintarConfig(){
     </tbody></table>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="tipNombre" placeholder="Nuevo tipo de trabajo" style="flex:1;min-width:200px">
       <select id="tipCat" style="width:auto"><option value="reparacion">Reparación</option><option value="adecuacion">Adecuación</option></select><button class="btn chico navy" id="tipAgregar">Agregar</button></div>`;
+  const activos = S.puestos.filter(p => p.activo);
+  $('confPuestos').innerHTML = `<table class="tabla-conf"><thead><tr><th>Puesto</th><th>Orden</th><th>Activo</th></tr></thead><tbody>
+    ${S.puestos.map(p => `<tr><td><input data-pue="${p.clave}" data-c="nombre" value="${esc(p.nombre)}"></td>
+      <td><input type="number" style="width:80px" data-pue="${p.clave}" data-c="orden" value="${p.orden}"></td>
+      <td><input type="checkbox" style="width:auto" data-pue="${p.clave}" data-c="activo" ${p.activo ? 'checked' : ''}></td></tr>`).join('')}
+    </tbody></table>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="pueNombre" placeholder="Nuevo puesto, ej. Llantero" style="flex:1;min-width:200px"><button class="btn chico navy" id="pueAgregar">Agregar puesto</button></div>`;
+  const gente = S.personal.filter(p => (p.puestos || []).length || (p.roles || []).some(r => ['mecanico','taller','operaciones'].includes(r)));
+  $('confPersonalPuestos').innerHTML = activos.length ? `<table class="tabla-conf"><thead><tr><th>Persona</th>${activos.map(p => `<th style="text-align:center">${esc(p.nombre)}</th>`).join('')}</tr></thead><tbody>
+    ${gente.map(g => `<tr><td>${esc(g.nombre)}<span class="sub">${esc((g.roles || []).includes('mecanico') ? 'Taller' : g.puesto || '')}</span></td>
+      ${activos.map(p => `<td style="text-align:center"><input type="checkbox" style="width:auto" data-pp-perfil="${g.id}" data-pp-puesto="${p.clave}" ${(g.puestos || []).includes(p.clave) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
+    </tbody></table>` : '<p class="sub">Primero activa al menos un puesto.</p>';
   enlazarConfig();
 }
 const valorDe = el => el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : (el.value === '' ? null : (el.dataset.c === 'patio_id' ? Number(el.value) : el.value));
@@ -1848,6 +1892,20 @@ function enlazarConfig(){
   document.querySelectorAll('[data-lin]').forEach(el => el.onchange = () => guardarCampo('lineas', 'id', el.dataset.lin, el));
   document.querySelectorAll('[data-tal]').forEach(el => el.onchange = () => guardarCampo('talleres', 'id', el.dataset.tal, el));
   document.querySelectorAll('[data-tip]').forEach(el => el.onchange = () => guardarCampo('tipos_trabajo', 'clave', el.dataset.tip, el));
+  document.querySelectorAll('[data-pue]').forEach(el => el.onchange = async () => { await guardarCampo('puestos', 'clave', el.dataset.pue, el); pintarConfig(); });
+  document.querySelectorAll('[data-pp-perfil]').forEach(el => el.onchange = async () => {
+    const fila = { perfil_id:el.dataset.ppPerfil, puesto:el.dataset.ppPuesto };
+    const { error } = el.checked ? await db.from('personal_puestos').insert(fila)
+                                 : await db.from('personal_puestos').delete().eq('perfil_id', fila.perfil_id).eq('puesto', fila.puesto);
+    if(error){ nota(errTxt(error), 6000); el.checked = !el.checked; return; }
+    nota('Guardado', 1500); await cargarCatalogos();
+  });
+  $('pueAgregar').onclick = async () => {
+    const n = $('pueNombre').value.trim(); if(!n){ nota('Escribe el nombre del puesto'); return; }
+    const clave = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const { error } = await db.from('puestos').insert({ clave, nombre:n, orden:100 });
+    if(error) nota(errTxt(error), 6000); else { await cargarCatalogos(); pintarConfig(); }
+  };
   $('linAgregar').onclick = async () => {
     const patio = Number($('linPatio').value);
     const num = Math.max(0, ...S.lineas.filter(l => l.patio_id === patio).map(l => l.numero)) + 1;

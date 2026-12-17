@@ -7,6 +7,7 @@
 <title>Entradas y Salidas · Plataforma HT</title>
 <link rel="manifest" href="manifest-movimientos.json">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
+<script src="ops-embebido.js?v=2026-12-17"></script>
 <link rel="stylesheet" href="ht.css">
 <style>
 /* =====================================================================
@@ -188,6 +189,7 @@ label>span.lbl{margin-bottom:5px}
 
 <main>
   <a class="migaja" href="index.html">← Volver a módulos</a>
+  <div id="cintaPrueba" hidden style="background:var(--amber);color:#2B1B00;font-weight:700;font-size:13.5px;padding:9px 14px;border-radius:var(--r);margin-bottom:10px">Modo entrenamiento: lo que registres aquí es práctica. No cambia Inventario, ubicaciones, entregas ni el historial real de las unidades.</div>
   <h1>Entradas y salidas</h1>
   <span class="eyebrow" id="hSub">—</span>
   <div id="franja"></div>
@@ -380,7 +382,7 @@ const store = {
 };
 
 /* --------------------------- ESTADO --------------------------------- */
-const S = { tab:'capturar', yo:null, patioId:'', equipos:[], patios:[], movimientos:[], fotos:[],
+const S = { prueba:(()=>{ try{ return localStorage.getItem('ht_mov_prueba')==='1'; }catch(_){ return false; } })(), tab:'capturar', yo:null, patioId:'', equipos:[], patios:[], movimientos:[], fotos:[],
             busca:'', movId:null, borrador:null,
             hoyEq:[],                       // movimientos de hoy de TODO el equipo (todos los dispositivos)
             cambios:[], llBorrador:null,     // cambios de llantas (cola local) y el que se está capturando
@@ -392,7 +394,7 @@ const nuevoMov = o => Object.assign({
   patio_id:'', patio_destino_id:'', origen_tipo:'', origen_nombre:'', destino_tipo:'', destino_nombre:'',
   motivo_entrada:'', motivo_devolucion_id:'', quien_informa_id:'',
   operador:'', placas_tractor:'', carta_porte:'', condicion:'', adicionales:[], obs:'',
-  gps_lat:null, gps_lng:null, dirty:true
+  gps_lat:null, gps_lng:null, dirty:true, prueba:S.prueba
 }, o||{});
 const fotosDe = id => S.fotos.filter(f=>f.movId===id);
 /* Solo cuenta lo que se registró con "Registrar movimiento"; el borrador abierto no es pendiente */
@@ -442,6 +444,7 @@ $('#salir').addEventListener('click', async () => {
 });
 
 /* --------------------- Catálogos y padrón --------------------------- */
+function pintarPrueba(){ const c = document.getElementById('cintaPrueba'); if(c) c.hidden = !S.prueba; }
 async function bajarCatalogos(aviso){
   if(!SB || !navigator.onLine) return;
   if(aviso) nota('Descargando catálogos…', 8000);
@@ -452,6 +455,10 @@ async function bajarCatalogos(aviso){
     CORE.from('marcas').select('id,nombre')
   ]);
   S.patios = patios || S.patios;
+  try{
+    const { data:pr, error:ep } = await SB.schema('operaciones').rpc('en_prueba');
+    if(!ep){ S.prueba = !!pr; try{ localStorage.setItem('ht_mov_prueba', S.prueba ? '1' : '0'); }catch(_){} pintarPrueba(); }
+  }catch(e){}
   try{
     const { data:bl, error:eb } = await SB.schema('operaciones').rpc('bloqueos_salida');
     if(!eb){ S.bloqueos = Object.fromEntries((bl||[]).map(b=>[b.equipo_id, b])); await store.put('kv',{k:'bloqueos', v:S.bloqueos}); }
@@ -544,7 +551,8 @@ const filaDe = m => ({
       destino_tipo:m.destino_tipo||null, destino_nombre:m.destino_nombre||null,
       operador:m.operador||null, placas_tractor:m.placas_tractor||null, carta_porte:m.carta_porte||null,
       condicion:m.condicion||null, adicionales:m.adicionales, obs:m.obs||null,
-      registrado_por:S.yo.id, gps_lat:m.gps_lat, gps_lng:m.gps_lng
+      registrado_por:S.yo.id, gps_lat:m.gps_lat, gps_lng:m.gps_lng,
+      es_prueba: !!m.prueba            // modo entrenamiento: el servidor lo guarda aparte y no toca Inventario
 });
 async function subirMovimientos(){
   for(const m of S.movimientos.filter(x=>x.dirty && completo(x))){
@@ -557,7 +565,7 @@ async function subirMovimientos(){
       SYNC.fallos.push(`${m.niv}: ${error.message}`); continue;
     }
     m.dirty=false; m.reparado=true; await store.put('movimientos', m);
-    aplicarLocal(m);
+    if(!m.prueba) aplicarLocal(m);
   }
 }
 async function subirCambios(){
@@ -568,7 +576,7 @@ async function subirCambios(){
       equipo_da_id:c.equipo_da_id, equipo_recibe_id:c.equipo_recibe_id,
       motivo:c.motivo||null, llantas:c.llantas, obs:c.obs||null,
       pendiente_reponer:!!c.pendiente_reponer, gps_lat:c.gps_lat, gps_lng:c.gps_lng,
-      registrado_por:S.yo.id });
+      registrado_por:S.yo.id, es_prueba: !!c.prueba });
     if(error && String(error.code)!=='23505'){
       if((error.message||'').includes('Failed to fetch')) throw error;
       SYNC.fallos.push(`Llantas ${(equipoDe(c.equipo_recibe_id)||{}).niv||''}: ${error.message}`); continue;
@@ -604,6 +612,10 @@ async function subirFotos(){
     if(padre.dirty) continue;                       // primero sube su movimiento
     const rec = await store.get('fotos', f.id);
     if(!rec || !rec.blob) continue;
+    const movP = S.movimientos.find(m=>m.id===f.movId);
+    if((movP && movP.prueba) || (cam && cam.prueba)){   // práctica: la foto no se sube
+      rec.ruta='practica'; await store.put('fotos', rec); f.ruta='practica'; continue;
+    }
     const eq = equipoDe(padre.equipo_id);
     const ruta = `${(eq&&eq.niv)||'SIN_NIV'}/${cam?'llantas':'movimientos'}/${padre.id}/${f.id}.jpg`;
     const { error } = await CORE.storage.from(BUCKET).upload(ruta, rec.blob, {contentType:'image/jpeg', upsert:true});
@@ -1466,7 +1478,7 @@ async function guardarMov(){
   m.dirty=true; m.reparado=true;
   await store.put('movimientos', m);
   S.movimientos.unshift(m); S.borrador=null;    // a partir de aquí sí es parte del listado
-  await aplicarLocal(m);
+  if(!m.prueba) await aplicarLocal(m);
   $('#sheetMov').classList.remove('open'); document.body.style.overflow=''; S.movId=null;
   pintar(); nota('Movimiento registrado'); pedirSync();
   if(m.tipo_mov==='entrada' && ['escritura','admin'].includes(S.opNivel)){
@@ -1474,8 +1486,10 @@ async function guardarMov(){
     if(await preguntar('Entrada registrada.\n¿Hacer ahora la revisión fisicomecánica en Operaciones y taller?','Hacer revisión')){
       clearTimeout(syncT); nota('Subiendo la entrada…', 8000);
       try{ await sincronizar(); }catch(e){}
-      const subida = !m.dirty;
-      location.href = `operaciones.html?${subida ? 'revisar=' + encodeURIComponent(m.id) + '&' : ''}niv=${encodeURIComponent((eq&&eq.niv)||'')}`;
+      const subida = !m.dirty && !m.prueba;          // una entrada de práctica no se liga a la revisión
+      const qs = `${subida ? 'revisar=' + encodeURIComponent(m.id) + '&' : ''}niv=${encodeURIComponent((eq&&eq.niv)||'')}`;
+      if(window.HT_EMBEBIDO) window.parent.postMessage({ ht:'ir', sec:'gestion', query:qs }, location.origin);
+      else location.href = `operaciones.html?${qs}`;
     }
   }
 }
@@ -1493,7 +1507,7 @@ function nuevoCambio(){
   if(!S.patioId){ S.tab='sesion'; pintar(); nota('Primero elige el patio en el que estás'); return; }
   if(S.llBorrador) descartarCambio();
   S.llBorrador = { id:uid(), fecha:new Date().toISOString(), patio_id:S.patioId, equipo_da_id:'', equipo_recibe_id:'',
-                   motivo:'', llantas:[nuevaLlanta()], obs:'', pendiente_reponer:true, gps_lat:null, gps_lng:null, dirty:true };
+                   motivo:'', llantas:[nuevaLlanta()], obs:'', pendiente_reponer:true, gps_lat:null, gps_lng:null, dirty:true, prueba:S.prueba };
   pintarCambio(); $('#sheetLl').classList.add('open'); document.body.style.overflow='hidden';
 }
 async function descartarCambio(){
@@ -1858,6 +1872,7 @@ $$('nav.tabs button').forEach(b=>b.onclick=()=>{
   S.fotos = todasFotos.filter(f=>vivos.has(f.movId))
                       .map(f=>({id:f.id, movId:f.movId, angulo:f.angulo, thumb:f.thumb, ruta:f.ruta||'', ts:f.ts}));
   if(!S.patioId) S.tab='sesion';
+  pintarPrueba();
   pintar();
   if('serviceWorker' in navigator && location.protocol.startsWith('http')){
     try{ await navigator.serviceWorker.register('sw-movimientos.js'); }catch(e){}
