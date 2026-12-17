@@ -93,7 +93,7 @@ const acceso = $('acceso'), app = $('app'), aviso = $('avisoAcceso');
 
 /* Cambia esta versión cada vez que se suba una página nueva:
    obliga al navegador de todos a traer la versión actualizada. */
-const VERSION = '2026-12-04a';
+const VERSION = '2026-12-17a';
 
 const DESTINOS = {
   clientes:    { nombre:'Servicio a Clientes', url:'clientes/' },
@@ -102,6 +102,7 @@ const DESTINOS = {
   operaciones: { nombre:'Operaciones y taller', url:'operaciones.html' },
   taller:      { nombre:'Taller · avance de unidades', url:'taller.html' },
   campo:       { nombre:'Operaciones en patio (celular)', url:'campo.html' },
+  operacion:   { nombre:'Operaciones (nueva · en revisión)', url:'operacion.html' },
   fotos:       { nombre:'Imágenes HT', url:'https://ht-rent-mx.github.io/imagenes-ht/?t=8a578d88491c462bb93198ccfa923a49' },
   mapa_patios: { nombre:'Mapa de patios', url:'mapa-patios.html' },
   movimientos: { nombre:'Entradas y salidas de patio', url:'movimientos.html' },
@@ -196,6 +197,9 @@ async function cargarModulos(){
   // App de celular de Operaciones (misma información, pensada para patio)
   const op = data.find(m => m.clave === 'operaciones');
   if(op && ['escritura','admin'].includes(op.nivel)) data.splice(data.indexOf(op) + 1, 0, { clave:'campo', nombre:'Operaciones en patio', nivel:op.nivel });
+  // 2026-12-17: app unificada de Operaciones (fase 1). Por ahora solo la ve
+  // el administrador para revisarla en paralelo; las apps actuales siguen igual.
+  if(op && op.nivel === 'admin') data.splice(data.indexOf(op), 0, { clave:'operacion', nombre:'Operaciones (nueva)', nivel:op.nivel });
 
   cont.innerHTML = data.map(m => {
     const d = DESTINOS[m.clave] || { nombre:m.nombre, url:null };
