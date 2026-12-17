@@ -93,7 +93,8 @@ const acceso = $('acceso'), app = $('app'), aviso = $('avisoAcceso');
 
 /* Cambia esta versión cada vez que se suba una página nueva:
    obliga al navegador de todos a traer la versión actualizada. */
-const VERSION = '2026-12-17a';
+const VERSION = '2026-12-17b';
+try{ sessionStorage.removeItem('ht_desde_ops'); }catch(_){}
 
 const DESTINOS = {
   clientes:    { nombre:'Servicio a Clientes', url:'clientes/' },

@@ -598,5 +598,20 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('dialogo'
 $('salir').onclick = async () => { await db.auth.signOut(); location.href = 'index.html'; };
 iniciar().catch(err => { console.error(err); nota('Error al iniciar: ' + errTxt(err), 10000); });
 </script>
+<script>
+/* 2026-12-17: si se llegó desde la app unificada de Operaciones, el regreso vuelve a ella */
+(() => {
+  try{ if(sessionStorage.getItem('ht_desde_ops') !== '1') return; }catch(_){ return; }
+  const poner = () => {
+    const m = document.querySelector('.migaja');
+    if(m){ m.href = 'operacion.html'; m.textContent = '← Volver a Operaciones'; return; }
+    const a = document.createElement('a');
+    a.href = 'operacion.html'; a.textContent = '← Volver a Operaciones';
+    a.style.cssText = 'display:block;background:#0B3D66;color:#fff;padding:10px 14px;font-weight:600;font-size:14px;text-decoration:none;border-bottom:2px solid #3BE01A';
+    document.body.prepend(a);
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poner); else poner();
+})();
+</script>
 </body>
 </html>
