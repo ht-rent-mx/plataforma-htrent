@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
+<script src="ops-embebido.js?v=2026-12-17"></script>
 <link rel="stylesheet" href="ht.css?v=2026-09-25b">
 <style>
 /* =====================================================================
@@ -1254,6 +1255,7 @@ iniciar().catch(err => { console.error(err); nota('Error al iniciar: ' + errTxt(
 <script>
 /* 2026-12-17: si se llegó desde la app unificada de Operaciones, el regreso vuelve a ella */
 (() => {
+  if(window.HT_EMBEBIDO) return;
   try{ if(sessionStorage.getItem('ht_desde_ops') !== '1') return; }catch(_){ return; }
   const poner = () => {
     const m = document.querySelector('.migaja');
