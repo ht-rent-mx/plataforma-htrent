@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B3D66">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Operaciones · Plataforma HT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ht.css?v=2026-09-25b">
+<style>
+/* =====================================================================
+   Operaciones (app unificada) · Fase 1 · 17-dic-2026
+   Una sola app para Caseta, Patio, Taller y Gestión, con ficha única
+   por unidad. En esta fase: buscador + ficha; las demás secciones
+   abren las pantallas actuales mientras se integran (fases 2 y 3).
+   ===================================================================== */
+#app{display:none}
+.modtit{font-family:var(--display);font-style:italic;font-weight:700;font-size:15px;color:var(--lime);text-transform:uppercase;letter-spacing:.03em}
+.beta{font-size:10.5px;font-weight:700;background:var(--amber);color:#2B1B00;padding:2px 6px;border-radius:3px;margin-left:6px;vertical-align:middle}
+.layout{display:flex;gap:22px;align-items:flex-start}
+.menu{position:sticky;top:14px;width:210px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+.menu a,.menu button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r);font-weight:600;color:var(--text);text-decoration:none;background:transparent;text-align:left;border:1px solid transparent;font-size:14.5px}
+.menu a:hover,.menu button:hover{border-color:var(--line);background:var(--surface)}
+.menu [aria-current="page"]{background:var(--navy);color:#fff}
+.menu svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;flex-shrink:0}
+.menu small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)}
+.menu [aria-current="page"] small{color:#B9C8DC}
+.contenido{flex:1;min-width:0}
+/* buscador */
+.busca{display:flex;gap:10px;margin-bottom:14px}
+.busca input{flex:1;font-family:var(--mono);font-size:17px;text-transform:uppercase;padding:12px 14px}
+.busca button{padding:12px 20px;background:var(--navy);color:#fff;border-radius:var(--r);font-weight:700;border:1px solid var(--edge)}
+.res{display:flex;flex-direction:column;gap:6px}
+.res button{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:11px 14px;text-align:left}
+.res button:hover{border-color:var(--navy)}
+.res .niv{font-family:var(--mono);font-weight:700;font-size:15.5px;color:var(--ink)}
+.res .info{font-size:13px;color:var(--muted)}
+/* ficha */
+.ficha-cab{background:var(--navy);color:#fff;border-radius:var(--r);padding:16px 18px;border-bottom:5px solid var(--lime);margin-bottom:14px}
+.ficha-cab .niv{font-family:var(--mono);font-weight:700;font-size:22px;word-break:break-all;line-height:1.2}
+.ficha-cab .sub{font-size:14px;color:#B9C8DC;margin-top:3px}
+.ficha-cab .volver{background:transparent;color:#B9C8DC;font-size:13px;padding:0;margin-bottom:6px}
+.estados{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.est{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px;min-width:0}
+.est .t{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.est .v{font-weight:700;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+.est.rep-SIN_REPARAR .v,.est.rep-PENDIENTE_DE_REPARACION .v{color:var(--red)}
+.est.rep-EN_REPARACION .v{color:#9A6400}
+.est.rep-LISTO .v,.est.rep-EQUIPO_LISTO .v,.est.rep-REPARADO_LISTO .v,.est.rep-REPARACION_LISTA .v{color:var(--lime-ink)}
+.alerta-f{display:flex;gap:10px;align-items:center;border-radius:var(--r);padding:10px 14px;margin-bottom:8px;font-weight:600;font-size:14px}
+.alerta-f.roja{background:var(--red-soft);color:var(--red);border:1px solid var(--red)}
+.alerta-f.ambar{background:var(--amber-soft);color:#7A5200;border:1px solid var(--amber)}
+.sec-f{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px}
+.sec-f h2{font-size:15px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.sec-f h2 .c{font-size:12px;background:var(--pend);padding:1px 8px;border-radius:10px;font-weight:600}
+.sec-f .cuerpo{padding:4px 14px 8px}
+.item{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.item:first-child{border-top:none}
+.item .cuando{width:118px;flex-shrink:0;color:var(--muted);font-size:12.5px}
+.item .que{flex:1;min-width:0}
+.item .que b{font-weight:700}
+.item .que small{display:block;color:var(--muted);font-size:12.5px}
+.vacio-f{color:var(--muted);font-size:13.5px;padding:10px 0}
+.tipo-mov{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:1px 7px;border-radius:3px;background:var(--pend);margin-right:6px}
+.tipo-mov.entrada{background:var(--lime-soft);color:var(--lime-ink)}
+.tipo-mov.salida{background:var(--navy);color:#fff}
+.tipo-mov.traspaso{background:var(--amber-soft);color:#7A5200}
+.acciones-f{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.acciones-f a{text-decoration:none}
+/* barra inferior en celular */
+.abajo{display:none}
+@media (max-width:820px){
+  main{padding:14px 12px 86px}
+  .menu{display:none}
+  .abajo{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+  .abajo a,.abajo button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 9px;font-size:11.5px;font-weight:600;color:var(--muted);text-decoration:none;background:transparent}
+  .abajo svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8}
+  .abajo [aria-current="page"]{color:var(--navy)}
+  .estados{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .item .cuando{width:88px}
+  .ficha-cab .niv{font-size:18px}
+}
+</style>
+</head>
+<body>
+<div id="sinAcceso" style="display:none;min-height:100%;place-items:center;padding:24px;background:var(--navy)">
+  <div class="placa"><div class="cinta"></div><div class="placa-cuerpo">
+    <div class="marca">Plataforma <span>HT</span></div>
+    <p class="aviso" id="msgSinAcceso" style="margin-top:20px"></p>
+    <a class="btn ancho navy" style="display:block;text-align:center;text-decoration:none" href="index.html">Ir al inicio</a>
+  </div></div>
+</div>
+
+<div id="app">
+  <header>
+    <div class="cinta"></div>
+    <div class="barra">
+      <div>
+        <div class="marca">Plataforma <span>HT</span></div>
+        <div class="modtit">Operaciones <span class="beta">Nueva · en revisión</span></div>
+      </div>
+      <div class="quien">
+        <b id="nombreUsuario">—</b><br>
+        <span class="eyebrow" id="rolUsuario"></span>
+      </div>
+      <button class="salir" id="salir">Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <a class="migaja" href="index.html">← Volver a módulos</a>
+    <div class="layout">
+      <nav class="menu" id="menu"></nav>
+      <div class="contenido">
+        <section id="secBuscar">
+          <h1 style="margin-bottom:10px">Buscar unidad</h1>
+          <div class="busca">
+            <input id="q" placeholder="NIV, últimos dígitos o placa" autocomplete="off" inputmode="text">
+            <button id="btnBuscar">Buscar</button>
+          </div>
+          <div class="res" id="res"><p class="vacio">Escribe al menos 4 caracteres del NIV o la placa. Verás todo lo de la unidad en un solo lugar: Inventario, caseta, inspecciones, órdenes de taller y llantas.</p></div>
+        </section>
+        <section id="secFicha" hidden></section>
+      </div>
+    </div>
+  </main>
+  <nav class="abajo" id="abajo"></nav>
+</div>
+
+<div class="nota" id="nota"></div>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
+const VERSION = 'v1 · fase 1 · 17 dic 2026';
+
+const db   = createClient(SUPABASE_URL, SUPABASE_ANON, { db:{ schema:'operaciones' } });
+const core = db.schema('core');
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const errTxt = e => {
+  const m = (e && (e.message || e.error_description)) || String(e||'');
+  if(m.includes('Failed to fetch')) return 'Sin conexión. Inténtalo de nuevo.';
+  return m.replace(/^.*?ERROR:\s*/,'');
+};
+let notaT;
+function nota(txt, ms=3500){ const n=$('nota'); n.textContent=txt; n.classList.add('on'); clearTimeout(notaT); notaT=setTimeout(()=>n.classList.remove('on'), ms); }
+const fecha = d => d ? new Date(d).toLocaleString('es-MX', { timeZone:'America/Monterrey', day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+const fechaDia = d => d ? new Date(d + (String(d).length === 10 ? 'T12:00:00' : '')).toLocaleDateString('es-MX', { day:'2-digit', month:'short', year:'numeric' }) : '';
+
+const EST_ORDEN = { abierta:'Abierta', cotizacion:'En cotización', por_autorizar:'Por autorizar', autorizada:'Autorizada',
+  en_proceso:'En proceso', terminada:'Terminada', entregada:'Entregada / liberada', cancelada:'Cancelada' };
+const EST_TAREA = { pendiente:'Pendiente', en_curso:'En curso', hecha:'Hecha' };
+const TIPO_ORDEN = { reparacion:'Reparación', adecuacion:'Adecuación' };
+
+/* Secciones de la app. Las que aún no se integran abren la pantalla actual. */
+const IC = {
+  buscar:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  caseta:'<svg viewBox="0 0 24 24"><path d="M3 20V9l9-5 9 5v11"/><path d="M8 20v-6h8v6"/></svg>',
+  patio:'<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg>',
+  taller:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
+  gestion:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
+};
+const SECCIONES = [
+  { clave:'buscar',  nombre:'Buscar unidad', sub:'Ficha única por NIV', modulos:['operaciones','movimientos','taller'] },
+  { clave:'caseta',  nombre:'Caseta',  sub:'Entradas, salidas, traspasos', url:'movimientos.html', modulos:['movimientos'] },
+  { clave:'patio',   nombre:'Patio',   sub:'Tareas e inspecciones', url:'campo.html', modulos:['operaciones'], soloEscritura:true },
+  { clave:'taller',  nombre:'Taller',  sub:'Tablero y mis trabajos', url:'taller.html', modulos:['taller','operaciones'] },
+  { clave:'gestion', nombre:'Gestión', sub:'Órdenes, cotizaciones, autorizar', url:'operaciones.html', modulos:['operaciones'] }
+];
+
+const S = { yo:null, niveles:{}, equipo:null };
+
+async function iniciar(){
+  const { data:{ session } } = await db.auth.getSession();
+  if(!session){ location.href = 'index.html'; return; }
+  S.yo = { id:session.user.id, correo:session.user.email };
+
+  const [perfil, nO, nM, nT] = await Promise.all([
+    core.from('perfiles').select('nombre').eq('id', S.yo.id).maybeSingle(),
+    core.rpc('nivel_modulo', { p_modulo:'operaciones' }),
+    core.rpc('nivel_modulo', { p_modulo:'movimientos' }),
+    core.rpc('nivel_modulo', { p_modulo:'taller' })
+  ]);
+  S.niveles = { operaciones:nO.data || null, movimientos:nM.data || null, taller:nT.data || null };
+  S.yo.nombre = perfil.data?.nombre || S.yo.correo;
+
+  if(!S.niveles.operaciones && !S.niveles.movimientos && !S.niveles.taller){
+    $('msgSinAcceso').textContent = 'Tu usuario no tiene acceso a Operaciones, Taller ni Entradas y Salidas.';
+    $('sinAcceso').style.display = 'grid';
+    return;
+  }
+  $('app').style.display = 'flex';
+  $('nombreUsuario').textContent = S.yo.nombre;
+  $('rolUsuario').textContent = VERSION;
+  pintarMenu();
+
+  const q = new URLSearchParams(location.search);
+  if(q.get('equipo')) abrirFicha(q.get('equipo'));
+  else if(q.get('niv')){ $('q').value = q.get('niv'); buscar(); }
+  else $('q').focus();
+}
+
+function puedeVer(s){
+  return s.modulos.some(m => {
+    const n = S.niveles[m];
+    if(!n) return false;
+    return s.soloEscritura ? ['escritura','admin'].includes(n) : true;
+  });
+}
+function pintarMenu(){
+  const visibles = SECCIONES.filter(puedeVer);
+  const item = (s, chico) => {
+    const attr = s.url ? `href="${s.url}?v=${encodeURIComponent(VERSION)}"` : 'href="#" data-local="1"';
+    const cur = s.clave === 'buscar' ? 'aria-current="page"' : '';
+    return chico
+      ? `<a ${attr} ${cur}>${IC[s.clave]}${esc(s.nombre)}</a>`
+      : `<a ${attr} ${cur}>${IC[s.clave]}<span>${esc(s.nombre)}<small>${esc(s.sub)}</small></span></a>`;
+  };
+  $('menu').innerHTML = visibles.map(s => item(s, false)).join('');
+  $('abajo').innerHTML = visibles.map(s => item(s, true)).join('');
+  document.querySelectorAll('[data-local]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); verBuscar(); }));
+}
+
+function verBuscar(){
+  $('secFicha').hidden = true; $('secBuscar').hidden = false;
+  history.replaceState(null, '', 'operacion.html');
+  $('q').focus();
+}
+
+async function buscar(){
+  const t = $('q').value.trim();
+  if(t.replace(/\s/g,'').length < 4){ $('res').innerHTML = '<p class="vacio">Escribe al menos 4 caracteres.</p>'; return; }
+  $('res').innerHTML = '<p class="cargando">Buscando…</p>';
+  const { data, error } = await db.rpc('buscar_unidad', { p_texto:t });
+  if(error){ $('res').innerHTML = `<p class="vacio">No se pudo buscar: ${esc(errTxt(error))}</p>`; return; }
+  if(!data.length){ $('res').innerHTML = `<p class="vacio">Ninguna unidad coincide con “${esc(t)}”.</p>`; return; }
+  if(data.length === 1){ abrirFicha(data[0].equipo_id); return; }
+  $('res').innerHTML = data.map(u => `<button data-id="${u.equipo_id}">
+      <span class="niv">${esc(u.niv)}</span>
+      <span class="info">${esc([u.tipo, u.placa, u.patio, u.estatus_entrega].filter(Boolean).join(' · '))}</span>
+    </button>`).join('') + (data.length === 25 ? '<p class="vacio">Mostrando 25. Escribe más dígitos para afinar.</p>' : '');
+  $('res').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => abrirFicha(b.dataset.id)));
+}
+
+async function abrirFicha(id){
+  $('secBuscar').hidden = true;
+  const f = $('secFicha'); f.hidden = false;
+  f.innerHTML = '<p class="cargando">Cargando la ficha…</p>';
+  const { data, error } = await db.rpc('ficha_unidad', { p_equipo:id });
+  if(error){ f.innerHTML = `<p class="vacio">No se pudo abrir la ficha: ${esc(errTxt(error))}</p><button class="btn claro" id="volver2">Volver a buscar</button>`; $('volver2').onclick = verBuscar; return; }
+  S.equipo = data;
+  history.replaceState(null, '', `operacion.html?equipo=${id}`);
+  pintarFicha(data);
+}
+
+function pintarFicha(d){
+  const e = d.equipo || {};
+  const clase = v => 'rep-' + String(v || '').replace(/\s+/g, '_');
+  const est = (t, v, extra='') => `<div class="est ${extra}"><div class="t">${t}</div><div class="v">${esc(v || '—')}</div></div>`;
+  const ubic = e.patio_fisico && e.patio_fisico !== e.patio ? `${e.patio_fisico} (registrado: ${e.patio || '—'})` : (e.patio || e.ubicacion_inventario);
+
+  const alertas = [];
+  if(d.bloqueo_salida) alertas.push(`<div class="alerta-f roja">No puede salir de patio: tiene la orden ${esc(d.bloqueo_salida.folio)} ${esc((EST_ORDEN[d.bloqueo_salida.estatus]||'').toLowerCase())}.</div>`);
+  if(d.llantas_pendiente) alertas.push('<div class="alerta-f ambar">Dio llantas a otra unidad y está pendiente de reponerlas.</div>');
+  if(!e.en_inventario) alertas.push('<div class="alerta-f ambar">Esta unidad no aparece en Inventario.</div>');
+
+  const ordenes = (d.ordenes||[]).map(o => `<div class="item">
+      <div class="cuando">${fecha(o.creado_en)}</div>
+      <div class="que"><b>${esc(o.folio)} · ${esc(TIPO_ORDEN[o.tipo] || o.tipo)}</b> <span class="sello ${['terminada','entregada'].includes(o.estatus)?'ok':o.estatus==='cancelada'?'gris':'oscuro'}">${esc(EST_ORDEN[o.estatus] || o.estatus)}</span>
+        <small>${esc(o.descripcion)}${o.responsable ? ' · ' + esc(o.responsable) : ''}${o.fecha_compromiso ? ' · compromiso ' + fechaDia(o.fecha_compromiso) : ''}</small></div></div>`).join('');
+  const revisiones = (d.revisiones||[]).map(r => `<div class="item">
+      <div class="cuando">${fecha(r.creado_en)}</div>
+      <div class="que"><b>Inspección${r.resultado ? ' · ' + esc(r.resultado) : ''}</b>
+        <small>${esc([r.patio, r.condicion, r.por].filter(Boolean).join(' · '))}${r.observaciones ? ' — ' + esc(r.observaciones) : ''}</small></div></div>`).join('');
+  const tareas = (d.tareas||[]).map(a => `<div class="item">
+      <div class="cuando">${a.fecha_compromiso ? fechaDia(a.fecha_compromiso) : 'sin fecha'}</div>
+      <div class="que"><b>${esc(a.titulo)}</b> <span class="sello ${a.estatus==='hecha'?'ok':''}">${esc(EST_TAREA[a.estatus] || a.estatus)}</span>
+        <small>${esc(a.responsable || '')}</small></div></div>`).join('');
+  const movs = (d.movimientos||[]).map(m => `<div class="item">
+      <div class="cuando">${fecha(m.fecha)}</div>
+      <div class="que"><span class="tipo-mov ${esc(m.tipo)}">${esc(m.tipo)}</span><b>${esc(m.patio || '')}${m.patio_destino ? ' → ' + esc(m.patio_destino) : ''}</b>
+        <small>${esc([m.motivo_entrada, m.origen, m.destino, m.condicion, m.por, m.fotos ? m.fotos + ' foto(s)' : ''].filter(Boolean).join(' · '))}${m.obs ? ' — ' + esc(m.obs) : ''}</small></div></div>`).join('');
+  const hist = (d.historial||[]).map(h => `<div class="item">
+      <div class="cuando">${fecha(h.en)}</div>
+      <div class="que">${esc(h.texto || h.tipo)}<small>${esc([h.modulo, h.por].filter(Boolean).join(' · '))}</small></div></div>`).join('');
+
+  const sec = (titulo, n, html, vacio) => `<div class="sec-f"><h2>${titulo} <span class="c">${n}</span></h2>
+    <div class="cuerpo">${html || `<p class="vacio-f">${vacio}</p>`}</div></div>`;
+
+  const links = [];
+  if(S.niveles.operaciones) links.push(`<a class="btn chico claro" href="operaciones.html?v=${encodeURIComponent(VERSION)}">Abrir en Gestión</a>`);
+  if(S.niveles.movimientos) links.push(`<a class="btn chico claro" href="movimientos.html?v=${encodeURIComponent(VERSION)}">Abrir Caseta</a>`);
+
+  $('secFicha').innerHTML = `
+    <div class="ficha-cab">
+      <button class="volver" id="volver">← Buscar otra unidad</button>
+      <div class="niv">${esc(e.niv)}</div>
+      <div class="sub">${esc([e.tipo, e.marca, e.anio, e.ejes ? e.ejes + ' ejes' : '', e.placa && e.placa !== e.tipo ? 'placa ' + e.placa : '', e.condicion].filter(Boolean).join(' · '))}</div>
+    </div>
+    ${alertas.join('')}
+    <div class="estados">
+      ${est('Estatus reparación', e.estatus_reparacion, clase(e.estatus_reparacion))}
+      ${est('Estatus de entrega', e.estatus_entrega)}
+      ${est('Asignación', e.estatus_asignacion)}
+      ${est('Ubicación', ubic)}
+      ${est('Cliente', e.cliente)}
+      ${est('Llantas', e.llantas)}
+      ${est('Fotos', d.fotos)}
+      ${est('GPS', e.gps_direccion ? e.gps_direccion + (e.gps_fecha ? ' (' + fecha(e.gps_fecha) + ')' : '') : null)}
+    </div>
+    ${e.comentarios_operaciones ? `<div class="alerta-f ambar" style="font-weight:500">Comentarios de operaciones (Inventario): ${esc(e.comentarios_operaciones)}</div>` : ''}
+    <div class="acciones-f">${links.join('')}</div>
+    ${sec('Órdenes de taller', (d.ordenes||[]).length, ordenes, 'Sin órdenes de reparación ni adecuación.')}
+    ${sec('Inspecciones', (d.revisiones||[]).length, revisiones, 'Sin inspecciones registradas.')}
+    ${(d.tareas||[]).length ? sec('Tareas', d.tareas.length, tareas, '') : ''}
+    ${sec('Caseta · entradas y salidas', (d.movimientos||[]).length, movs, 'Sin movimientos de caseta.')}
+    ${sec('Historial de la unidad', (d.historial||[]).length, hist, 'Sin eventos.')}`;
+  $('volver').onclick = verBuscar;
+  window.scrollTo(0, 0);
+}
+
+$('btnBuscar').addEventListener('click', buscar);
+$('q').addEventListener('keydown', ev => { if(ev.key === 'Enter') buscar(); });
+$('salir').addEventListener('click', async () => { await db.auth.signOut(); location.href = 'index.html'; });
+iniciar().catch(e => nota('Error al iniciar: ' + errTxt(e), 6000));
+</script>
+</body>
+</html>
