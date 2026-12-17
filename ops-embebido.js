@@ -1,6 +1,7 @@
 /* =====================================================================
    Operaciones unificada · modo "embebido" · 17-dic-2026
-   Gestión (operaciones.html), Patio (campo.html) y Taller (taller.html)
+   Gestión (operaciones.html), Patio (campo.html), Taller (taller.html)
+   y Caseta (movimientos.html, desde fase 3)
    se muestran dentro de operacion.html. Cuando la página se abre con
    ?embebido=1 dentro de esa app:
      * se esconde su encabezado propio (la app ya tiene uno) y su "Volver";
@@ -28,6 +29,10 @@
     html.embebido body > #app > header{border-bottom-width:3px}
     html.embebido body > #app > header .barra{padding-top:6px;padding-bottom:6px;min-height:0;justify-content:flex-end}
     html.embebido.pag-taller body > #app > header{display:none}
+    html.embebido.pag-movimientos body > header{display:none}
+    /* El modo entrenamiento se prende y apaga una sola vez, arriba en la app */
+    html.embebido #btnPrueba, html.embebido #salirPrueba, html.embebido #borrarPruebas,
+    html.embebido #franjaPrueba, html.embebido .cinta-prueba, html.embebido #cintaPrueba{display:none!important}
     html.embebido main{padding-top:16px}
     .ver-ficha{display:none}
     html.embebido .ver-ficha:not([hidden]){display:inline-block;margin-right:8px}

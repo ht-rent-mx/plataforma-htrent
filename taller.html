@@ -403,7 +403,7 @@ function pintarTablero(){
       <div class="desc">${esc(o.descripcion)}</div>
       ${a.total ? `<div class="barra-av ${a.det ? 'det' : ''}"><i style="width:${a.pct}%"></i></div>
         <div class="pct"><span>${a.hechas} de ${a.total} trabajos</span><b>${a.pct}%</b></div>
-        <div class="tareas-mini">${o.tareas.map(t => `<span class="tm ${t.estatus}">${t.estatus === 'hecha' ? '✓ ' : ''}${esc(t.descripcion)}</span>`).join('')}</div>`
+        <div class="tareas-mini">${o.tareas.map(t => `<span class="tm ${t.estatus}">${t.estatus === 'hecha' ? '✓ ' : ''}${esc(t.descripcion)}${t.puesto_nombre ? ' (' + esc(t.puesto_nombre) + ')' : ''}</span>`).join('')}</div>`
         : '<div class="quien">Sin tareas capturadas todavía.</div>'}
       ${a.det ? `<div class="sigue det">Detenido: ${esc(a.det.descripcion)} — ${esc(a.det.nota || '')}</div>`
         : a.sig ? `<div class="sigue">Sigue: ${esc(a.sig.descripcion)}</div>`
@@ -478,7 +478,7 @@ function pintarMis(){
       return `<div class="tarea ${t.estatus} ${!mia && !libre && !S.encargado ? 'ajena' : ''}">
         <span class="chk">${icono}</span>
         <div class="txt"><b>${esc(t.descripcion)}</b>
-          <small>${EST_TAREA[t.estatus]} · ${esc(quien)}${t.horas ? ` · ${t.horas} h estimadas` : ''}${t.estatus === 'hecha' && t.terminada_en ? ' · ' + hace(t.terminada_en) : ''}</small>
+          <small>${t.puesto_nombre ? esc(t.puesto_nombre) + ' · ' : ''}${EST_TAREA[t.estatus]} · ${esc(quien)}${t.horas ? ` · ${t.horas} h estimadas` : ''}${t.estatus === 'hecha' && t.terminada_en ? ' · ' + hace(t.terminada_en) : ''}</small>
           ${t.estatus === 'detenida' && t.nota ? `<small class="motivo">Motivo: ${esc(t.nota)}</small>` : ''}
         </div>
         ${bt ? `<div class="bt">${bt}</div>` : ''}

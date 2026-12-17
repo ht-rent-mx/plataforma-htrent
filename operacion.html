@@ -83,6 +83,15 @@ body.marco .menu{padding:14px 10px;height:var(--alto-marco,calc(100vh - 92px));t
 body.marco .contenido{display:none}
 body.marco .marcos{display:block}
 .chips-sec{display:none}
+/* modo entrenamiento (fase 3): un solo interruptor para toda la app */
+.btn-entreno{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:var(--r);padding:7px 12px;font-weight:700;font-size:13px;white-space:nowrap}
+.btn-entreno[aria-pressed="true"]{background:var(--amber);border-color:var(--amber);color:#2B1B00}
+.cinta-entreno{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--amber);color:#2B1B00;padding:8px 14px;font-size:13.5px}
+.cinta-entreno[hidden]{display:none}
+.cinta-entreno p{margin:0;flex:1;min-width:220px}
+.cinta-entreno .corto{display:none}
+.cinta-entreno button{background:#2B1B00;color:#fff;border-radius:var(--r);padding:6px 12px;font-weight:700;font-size:13px}
+.cinta-entreno button.claro{background:transparent;color:#2B1B00;border:1px solid #2B1B00}
 @media (max-width:820px){
   .menu{display:none}
   main{padding:14px 12px 30px}
@@ -93,6 +102,11 @@ body.marco .marcos{display:block}
   .chips-sec a[aria-current="page"]{background:var(--navy);border-color:var(--navy);color:#fff}
   .chips-sec svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8}
   .estados{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cinta-entreno{padding:7px 10px;gap:6px;font-size:13px}
+  .cinta-entreno .largo{display:none}
+  .cinta-entreno .corto{display:inline}
+  .cinta-entreno p{min-width:0;flex-basis:100%}
+  .btn-entreno{padding:6px 9px;font-size:12px}
   .item .cuando{width:88px}
   .ficha-cab .niv{font-size:18px}
 }
@@ -119,9 +133,15 @@ body.marco .marcos{display:block}
         <b id="nombreUsuario">—</b><br>
         <span class="eyebrow" id="rolUsuario"></span>
       </div>
+      <button class="btn-entreno" id="btnEntreno" aria-pressed="false" title="Practicar sin afectar Inventario ni lo real">Modo entrenamiento</button>
       <button class="salir" id="salir">Salir</button>
     </div>
   </header>
+  <div class="cinta-entreno" id="cintaEntreno" hidden>
+    <p><b>Modo entrenamiento.</b> <span class="largo">Todo lo que hagas en Caseta, Patio, Taller y Gestión es práctica: no cambia Inventario, ubicaciones, entregas ni el historial real de las unidades.</span><span class="corto">Es práctica: no cambia Inventario ni lo real.</span></p>
+    <button class="claro" id="borrarEntreno">Borrar mi práctica</button>
+    <button id="salirEntreno">Salir del entrenamiento</button>
+  </div>
 
   <nav class="chips-sec" id="chips"></nav>
   <main>
@@ -151,7 +171,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
-const VERSION = 'v2 · fase 2 · 17 dic 2026';
+const VERSION = 'v3 · fase 3 · 17 dic 2026';
 
 const db   = createClient(SUPABASE_URL, SUPABASE_ANON, { db:{ schema:'operaciones' } });
 const core = db.schema('core');
@@ -181,17 +201,16 @@ const IC = {
   taller:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
   gestion:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
 };
-/* Gestión, Patio y Taller viven dentro de la app (embebidas). Caseta todavía
-   abre su pantalla (se integra en la fase 3). */
+/* Todas las secciones viven dentro de la app (embebidas). Caseta entró en la fase 3. */
 const SECCIONES = [
   { clave:'buscar',  nombre:'Buscar unidad', sub:'Ficha única por NIV', modulos:['operaciones','movimientos','taller'] },
   { clave:'gestion', nombre:'Gestión', sub:'Órdenes, cotizaciones, autorizar', url:'operaciones.html', embebida:true, modulos:['operaciones'] },
   { clave:'patio',   nombre:'Patio',   sub:'Tareas e inspecciones', url:'campo.html', embebida:true, modulos:['operaciones'], soloEscritura:true },
   { clave:'taller',  nombre:'Taller',  sub:'Tablero y mis trabajos', url:'taller.html', embebida:true, modulos:['taller','operaciones'] },
-  { clave:'caseta',  nombre:'Caseta',  sub:'Entradas, salidas, traspasos', url:'movimientos.html', modulos:['movimientos'] }
+  { clave:'caseta',  nombre:'Caseta',  sub:'Entradas, salidas, traspasos', url:'movimientos.html', embebida:true, modulos:['movimientos'] }
 ];
 
-const S = { yo:null, niveles:{}, equipo:null, sec:'buscar', marcos:{} };
+const S = { yo:null, niveles:{}, equipo:null, sec:'buscar', marcos:{}, prueba:false };
 const escribeOps = () => ['escritura','admin'].includes(S.niveles.operaciones);
 
 async function iniciar(){
@@ -199,12 +218,14 @@ async function iniciar(){
   if(!session){ location.href = 'index.html'; return; }
   S.yo = { id:session.user.id, correo:session.user.email };
 
-  const [perfil, nO, nM, nT] = await Promise.all([
+  const [perfil, nO, nM, nT, pr] = await Promise.all([
     core.from('perfiles').select('nombre').eq('id', S.yo.id).maybeSingle(),
     core.rpc('nivel_modulo', { p_modulo:'operaciones' }),
     core.rpc('nivel_modulo', { p_modulo:'movimientos' }),
-    core.rpc('nivel_modulo', { p_modulo:'taller' })
+    core.rpc('nivel_modulo', { p_modulo:'taller' }),
+    db.rpc('en_prueba')
   ]);
+  S.prueba = !!pr.data;
   S.niveles = { operaciones:nO.data || null, movimientos:nM.data || null, taller:nT.data || null };
   S.yo.nombre = perfil.data?.nombre || S.yo.correo;
 
@@ -217,6 +238,7 @@ async function iniciar(){
   $('nombreUsuario').textContent = S.yo.nombre;
   $('rolUsuario').textContent = VERSION;
   pintarMenu();
+  pintarEntreno();
 
   window.addEventListener('hashchange', rutear);
   window.addEventListener('message', ev => {
@@ -277,6 +299,41 @@ function ajustarAlto(){
   document.documentElement.style.setProperty('--alto-marco', Math.max(320, window.innerHeight - arriba) + 'px');
 }
 window.addEventListener('resize', ajustarAlto);
+
+/* ---------- modo entrenamiento ---------- */
+function pintarEntreno(){
+  $('btnEntreno').setAttribute('aria-pressed', S.prueba);
+  $('btnEntreno').textContent = S.prueba ? 'Entrenamiento: activo' : 'Modo entrenamiento';
+  $('cintaEntreno').hidden = !S.prueba;
+  try{ localStorage.setItem('ht_mov_prueba', S.prueba ? '1' : '0'); }catch(_){}   // Caseta lo lee al abrir
+  ajustarAlto();
+}
+function recargarSecciones(){
+  Object.values(S.marcos).forEach(m => { try{ m.contentWindow.location.reload(); }catch(_){ m.src = m.src; } });
+  if(S.sec === 'buscar' && !$('secFicha').hidden && S.equipo?.equipo?.id) abrirFicha(S.equipo.equipo.id);
+}
+async function cambiarEntreno(activo){
+  $('btnEntreno').disabled = true;
+  const { error } = await db.rpc('cambiar_modo_prueba', { p_activo: activo });
+  $('btnEntreno').disabled = false;
+  if(error){ nota(errTxt(error), 6000); return; }
+  S.prueba = activo; pintarEntreno(); recargarSecciones();
+  nota(activo ? 'Modo entrenamiento activo: lo que hagas no afecta lo real' : 'Saliste del entrenamiento. Ya trabajas con datos reales.', 5000);
+}
+$('btnEntreno').onclick = () => {
+  if(!S.prueba || confirm('¿Salir del entrenamiento? Lo que captures después será real.')) cambiarEntreno(!S.prueba);
+};
+$('salirEntreno').onclick = () => cambiarEntreno(false);
+$('borrarEntreno').onclick = async () => {
+  if(!confirm('Se borra lo que practicaste: órdenes, revisiones, avisos y movimientos de caseta de práctica. Lo real no se toca. ¿Continuar?')) return;
+  const { data, error } = await db.rpc('borrar_entrenamiento', { p_todas:false });
+  if(error){ nota(errTxt(error), 8000); return; }
+  const r = data || {};
+  const rutas = r.rutas || [];
+  for(let i = 0; i < rutas.length; i += 100) await db.storage.from('operaciones-adjuntos').remove(rutas.slice(i, i + 100));
+  nota(`Práctica borrada: ${r.ordenes || 0} orden(es), ${r.revisiones || 0} revisión(es), ${r.caseta || 0} movimiento(s) de caseta.`, 7000);
+  recargarSecciones();
+};
 
 function puedeVer(s){
   return s.modulos.some(m => {
