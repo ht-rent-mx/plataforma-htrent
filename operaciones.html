@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Saira:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
+<script src="ops-embebido.js?v=2026-12-17"></script>
 <link rel="stylesheet" href="ht.css?v=2026-09-25b">
 <style>
 /* =====================================================================
@@ -367,7 +368,7 @@ body.prueba header .cinta{background:var(--amber)}
 <!-- panel lateral -->
 <div class="telon" id="telon"></div>
 <aside class="panel" id="panel" aria-hidden="true">
-  <div class="panel-cab"><h3 id="panelTitulo">—</h3><button class="cerrar" id="cerrarPanel" aria-label="Cerrar">×</button></div>
+  <div class="panel-cab"><h3 id="panelTitulo">—</h3><button class="btn chico claro ver-ficha" id="verFicha" hidden>Ficha de la unidad</button><button class="cerrar" id="cerrarPanel" aria-label="Cerrar">×</button></div>
   <div class="panel-cuerpo" id="panelCuerpo"></div>
   <div class="panel-pie" id="panelPie"></div>
 </aside>
@@ -517,6 +518,11 @@ async function iniciar(){
     }
   }
   if(q.get('tab')) cambiarTab(q.get('tab'));
+  // 2026-12-17: desde la ficha de la unidad (app Operaciones) se puede abrir una orden nueva ya con el equipo
+  if(q.get('nueva') && puedeEscribir()){
+    const { data:eq } = await core.from('equipos').select('id,niv,placa,patio_id,patio_fisico_id,estatus_operativo,estatus_asignacion,cliente_actual').eq('niv', q.get('nueva').toUpperCase()).maybeSingle();
+    nuevaOrden(eq ? { equipo:eq } : {});
+  }
 }
 
 async function cargarCatalogos(){
@@ -925,8 +931,9 @@ document.addEventListener('click', async e => {
 });
 
 /* ============================ DETALLE DE ORDEN ============================ */
-function abrirPanel(titulo, tipo){
+function abrirPanel(titulo, tipo, niv = null){
   $('panelTitulo').textContent = titulo;
+  $('verFicha').hidden = !niv; $('verFicha').onclick = () => window.HT_verFicha && window.HT_verFicha(niv);
   $('panel').dataset.tipo = tipo;
   $('panel').classList.add('on'); $('telon').classList.add('on');
   $('panel').setAttribute('aria-hidden', 'false');
@@ -954,7 +961,7 @@ async function abrirOrden(id, silencioso = false){
   if(o.error || !o.data){ $('panelCuerpo').innerHTML = `<p class="vacio">No se pudo abrir la orden: ${esc(errTxt(o.error) || 'no existe')}</p>`; return; }
   const ord = o.data;
   S.cotOrden = cs.data || [];
-  abrirPanel(`${ord.folio_txt} · ${ord.niv}`, 'orden');
+  abrirPanel(`${ord.folio_txt} · ${ord.niv}`, 'orden', ord.niv);
   const fotos = fo.data || [];
   const [acR, fiR, faR] = await Promise.all([
     db.rpc('acumulado_equipo', { p_equipo: ord.equipo_id }),
@@ -1914,6 +1921,7 @@ iniciar().catch(err => { console.error(err); nota('Error al iniciar: ' + errTxt(
 <script>
 /* 2026-12-17: si se llegó desde la app unificada de Operaciones, el regreso vuelve a ella */
 (() => {
+  if(window.HT_EMBEBIDO) return;
   try{ if(sessionStorage.getItem('ht_desde_ops') !== '1') return; }catch(_){ return; }
   const poner = () => {
     const m = document.querySelector('.migaja');

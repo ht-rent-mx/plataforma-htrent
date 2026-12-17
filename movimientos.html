@@ -1875,6 +1875,7 @@ $$('nav.tabs button').forEach(b=>b.onclick=()=>{
 <script>
 /* 2026-12-17: si se llegó desde la app unificada de Operaciones, el regreso vuelve a ella */
 (() => {
+  if(window.HT_EMBEBIDO) return;
   try{ if(sessionStorage.getItem('ht_desde_ops') !== '1') return; }catch(_){ return; }
   const poner = () => {
     const m = document.querySelector('.migaja');
