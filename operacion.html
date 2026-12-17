@@ -137,7 +137,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
-const VERSION = 'v1 · fase 1 · 17 dic 2026';
+const VERSION = 'v1.1 · fase 1 · 17 dic 2026';
 
 const db   = createClient(SUPABASE_URL, SUPABASE_ANON, { db:{ schema:'operaciones' } });
 const core = db.schema('core');
@@ -226,6 +226,9 @@ function pintarMenu(){
   $('menu').innerHTML = visibles.map(s => item(s, false)).join('');
   $('abajo').innerHTML = visibles.map(s => item(s, true)).join('');
   document.querySelectorAll('[data-local]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); verBuscar(); }));
+  // Las secciones que aún abren su pantalla actual regresan aquí con su "Volver"
+  document.querySelectorAll('#menu a:not([data-local]), #abajo a:not([data-local])').forEach(a =>
+    a.addEventListener('click', () => { try{ sessionStorage.setItem('ht_desde_ops', '1'); }catch(_){} }));
 }
 
 function verBuscar(){
@@ -295,8 +298,8 @@ function pintarFicha(d){
     <div class="cuerpo">${html || `<p class="vacio-f">${vacio}</p>`}</div></div>`;
 
   const links = [];
-  if(S.niveles.operaciones) links.push(`<a class="btn chico claro" href="operaciones.html?v=${encodeURIComponent(VERSION)}">Abrir en Gestión</a>`);
-  if(S.niveles.movimientos) links.push(`<a class="btn chico claro" href="movimientos.html?v=${encodeURIComponent(VERSION)}">Abrir Caseta</a>`);
+  if(S.niveles.operaciones) links.push(`<a class="btn chico claro" data-sec href="operaciones.html?v=${encodeURIComponent(VERSION)}">Abrir en Gestión</a>`);
+  if(S.niveles.movimientos) links.push(`<a class="btn chico claro" data-sec href="movimientos.html?v=${encodeURIComponent(VERSION)}">Abrir Caseta</a>`);
 
   $('secFicha').innerHTML = `
     <div class="ficha-cab">
@@ -323,6 +326,7 @@ function pintarFicha(d){
     ${sec('Caseta · entradas y salidas', (d.movimientos||[]).length, movs, 'Sin movimientos de caseta.')}
     ${sec('Historial de la unidad', (d.historial||[]).length, hist, 'Sin eventos.')}`;
   $('volver').onclick = verBuscar;
+  document.querySelectorAll('[data-sec]').forEach(a => a.addEventListener('click', () => { try{ sessionStorage.setItem('ht_desde_ops', '1'); }catch(_){} }));
   window.scrollTo(0, 0);
 }
 
