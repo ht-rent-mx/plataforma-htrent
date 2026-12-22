@@ -262,7 +262,7 @@ label>span.lbl{margin-bottom:5px}
    Vive sobre core: equipos, patios, fotos, eventos y adicionales.
    Captura en campo con cola local: si no hay señal, se guarda y sube después.
    ===================================================================== */
-const APP_VERSION = 'v12 · plataforma · 16 dic 2026';
+const APP_VERSION = 'v13 · plataforma · 22 dic 2026';
 
 const SUPABASE_URL  = 'https://ahfjstuwekcuxshclprl.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZmpzdHV3ZWtjdXhzaGNscHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNDg2MjYsImV4cCI6MjEwMzYyNDYyNn0.lf1uw8WHPRy21GuYlK9NzeI5JgJK2be1LrODq22CodM';
@@ -274,12 +274,13 @@ const CAT = {
   condiciones:   ["Nuevo","Usado - Bueno","Usado - Regular","Usado - Malo","Chatarra"],
   estatusFisico: ["Operativo","Requiere reparación menor","Requiere reparación mayor","Siniestrado","Fuera de operación"],
   origen:  ["Cliente","Fabricante","Otro patio","Taller","Sin especificar"],
-  /* Motivo de la entrada → procedencia que se guarda y lo que pasa en Inventario */
+  /* Motivo de la entrada → procedencia que se guarda y lo que pasa en Inventario.
+     Los que llevan oculto ya no se ofrecen al capturar; siguen aquí para mostrar los registros anteriores. */
   motivosEntrada: [
     {v:'DEVOLUCION', t:'Devolución de cliente',              origen:'Cliente',         ayuda:'Queda LIBRE y PENDIENTE de entrega (si era Nuevo pasa a Recuperado) y se registra en Devoluciones.'},
-    {v:'BROKER',     t:'Regresa de Monterrey - Broker HS',   origen:'Otro patio',      ayuda:'Cambia la ubicación al patio que recibe; conserva su estatus de entrega.'},
+    {v:'BROKER',     oculto:true, t:'Regresa de Monterrey - Broker HS',   origen:'Otro patio',      ayuda:'Cambia la ubicación al patio que recibe; conserva su estatus de entrega.'},
     {v:'TRASPASO',   t:'Llega de otro patio (traspaso)',     origen:'Otro patio',      ayuda:'Cambia la ubicación al patio que recibe y recupera su estatus si venía En tránsito.'},
-    {v:'NUEVO',      t:'Equipo nuevo de fabricante',         origen:'Fabricante',      ayuda:'Cambia la ubicación al patio que recibe.'},
+    {v:'NUEVO',      oculto:true, t:'Equipo nuevo de fabricante',         origen:'Fabricante',      ayuda:'Cambia la ubicación al patio que recibe.'},
     {v:'TALLER',     t:'Regresa de taller o reparación',     origen:'Taller',          ayuda:'Cambia la ubicación al patio que recibe y recupera su estatus si venía En tránsito.'},
     {v:'SERVICIO',   t:'Equipo de cliente a revisión o servicio', origen:'Cliente',    ayuda:'El equipo sigue asignado y entregado al cliente; solo cambia la ubicación.'},
     {v:'OTRO',       t:'Otro motivo',                        origen:'Sin especificar', ayuda:'Solo cambia la ubicación al patio que recibe.'}
@@ -851,7 +852,7 @@ function vistaHistorial(){
         <option value="traspaso" ${f.tipo==='traspaso'?'selected':''}>Traspasos</option>
         <option value="llantas" ${f.tipo==='llantas'?'selected':''}>Cambios de llantas</option>
       </select>
-      <div class="buscador full"><input id="hTexto" placeholder="NIV, placas, cliente, operador o quién registró" value="${esc(f.texto)}" oninput="filtroHist('texto',this.value)"></div>
+      <div class="buscador full"><input id="hTexto" placeholder="NIV, placas, cliente o quién registró" value="${esc(f.texto)}" oninput="filtroHist('texto',this.value)"></div>
     </div>
     ${H.error?`<div class="banner b-warn">${esc(H.error)}</div>`:''}
     <div class="row" style="margin:4px 0 10px">
@@ -1052,20 +1053,15 @@ function pintarMov(){
         <label><span class="lbl">Motivo de la entrada</span>
           <select id="mMotivoEntrada" onchange="cambiarMotivoEntrada(this.value)">
             <option value="">— Seleccionar —</option>
-            ${CAT.motivosEntrada.map(o=>`<option value="${o.v}" ${m.motivo_entrada===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}
+            ${CAT.motivosEntrada.filter(o=>!o.oculto).map(o=>`<option value="${o.v}" ${m.motivo_entrada===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}
           </select></label>
         <div id="bloqueMotivo">${bloqueMotivo(m,e)}</div>
-        <label><span class="lbl">Quién lo entrega</span><input id="mOrigenNombre" value="${esc(m.origen_nombre)}" placeholder="Cliente, fabricante o patio de procedencia"></label>`
+        <label><span class="lbl">Quién lo entrega</span><input id="mOrigenNombre" value="${esc(m.origen_nombre)}" placeholder="Cliente, taller o patio de procedencia"></label>`
       : es==='salida' ? `
         <label><span class="lbl">Destino</span><select id="mDestinoTipo" onchange="cambiarDestino(this.value)">${opciones(CAT.destinoOpc, destinoVisible(m))}</select></label>
         <div id="bloqueDestino">${bloqueDestino(m)}</div>
         <label><span class="lbl">Quién lo recibe</span><input id="mDestinoNombre" value="${esc(m.destino_nombre)}" placeholder="Cliente, taller, comprador o patio"></label>`
       : `<label><span class="lbl">Patio destino</span><select id="mPatioDestino">${opcionesPatio(m.patio_destino_id)}</select></label>`}
-      <div class="grid2">
-        <label><span class="lbl">Operador</span><input id="mOperador" value="${esc(m.operador)}"></label>
-        <label><span class="lbl">Placas del tractor</span><input id="mPlacas" value="${esc(m.placas_tractor)}" autocapitalize="characters"></label>
-      </div>
-      <label><span class="lbl">Carta porte o folio</span><input id="mCarta" value="${esc(m.carta_porte)}"></label>
       <label><span class="lbl">Condición del equipo</span>
         <select id="mCondicion"><option value="">— Seleccionar —</option>${opciones(CAT.estatusFisico, m.condicion)}</select></label>
       <label><span class="lbl">Observaciones</span><textarea id="mObs" placeholder="Daños, faltantes, detalles a reportar…">${esc(m.obs)}</textarea></label>
@@ -1156,8 +1152,6 @@ function cambiarMotivoEntrada(v){
   m.motivo_entrada = v;
   const o = CAT.motivosEntrada.find(x=>x.v===v);
   m.origen_tipo = o ? o.origen : '';
-  const n0 = $('#mOrigenNombre');
-  if(v==='BROKER' && n0){ const b=patioBroker(); n0.value = b ? b.nombre : BROKER_TXT; }
   if(v==='DEVOLUCION'){
     const e = equipoDe(m.equipo_id);
     const n = $('#mOrigenNombre'); if(n && !n.value.trim() && e && e.cliente) n.value = e.cliente;
@@ -1433,7 +1427,6 @@ async function guardarMov(){
       if(!po){ nota('Elige el patio de procedencia'); return; }
       m.origen_nombre = nombrePatio(po);
     }
-    if(o.v==='BROKER'){ const b=patioBroker(); m.origen_nombre = b ? b.nombre : BROKER_TXT; }
     if(o.v==='DEVOLUCION'){
       m.quien_informa_id = ($('#mQuienInforma')||{}).value || '';
       m.motivo_devolucion_id = ($('#mMotivoDev')||{}).value || '';
@@ -1467,8 +1460,7 @@ async function guardarMov(){
     if(!m.patio_destino_id){ nota('Falta el patio destino'); return; }
     if(String(m.patio_destino_id)===String(m.patio_id)){ nota('El patio destino no puede ser el mismo'); return; }
   }
-  m.operador=$('#mOperador').value.trim(); m.placas_tractor=$('#mPlacas').value.trim().toUpperCase();
-  m.carta_porte=$('#mCarta').value.trim(); m.condicion=$('#mCondicion').value; m.obs=$('#mObs').value.trim();
+  m.condicion=$('#mCondicion').value; m.obs=$('#mObs').value.trim();
   const gps = (m.adicionales||[]).find(esGPS);
   if(gps){
     const g=$('#gpsSerie'); if(g) setSerieGPS(m.adicionales.indexOf(gps), g.value);
